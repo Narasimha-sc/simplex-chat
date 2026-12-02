@@ -29,6 +29,7 @@ struct MsgContentView: View {
     @ObservedObject var chat: Chat
     @Environment(\.showTimestamp) var showTimestamp: Bool
     @Environment(\.containerBackground) var containerBackground: UIColor
+    @Environment(\.terminalLayout) private var terminal
     @EnvironmentObject var theme: AppTheme
     var text: String
     var formattedText: [FormattedText]? = nil
@@ -38,11 +39,16 @@ struct MsgContentView: View {
     var meta: CIMeta? = nil
     var mentions: [String: CIMention]? = nil
     var userMemberId: String? = nil
+    var messageSigned: Bool? = nil
     var rightToLeft = false
     var prefix: NSAttributedString? = nil
     var stripLink: String? = nil
     var blockLayout = false
     var cardColor: Color? = nil
+    var encrypted: Bool? = nil
+    var signedFileVerified: Bool? = nil
+    var textColor: Color? = nil
+    var ruleMinWidth: CGFloat = 0
     @State private var showSecrets: Set<Int> = []
     @State private var typingIdx = 0
     @State private var timer: Timer?
@@ -52,6 +58,7 @@ struct MsgContentView: View {
 
     @AppStorage(DEFAULT_SHOW_SENT_VIA_RPOXY) private var showSentViaProxy = false
     @AppStorage(DEFAULT_PRIVACY_SHOW_SIGNATURE) private var showSignature = true
+    @AppStorage(DEFAULT_PRIVACY_SHOW_FILE_ENCRYPTION) private var showFileEncryption = true
 
     var body: some View {
         let v = contentView()
@@ -101,22 +108,27 @@ struct MsgContentView: View {
     @ViewBuilder
     private func contentView() -> some View {
         let fts = if let stripLink { stripFormattedTextLink(formattedText, stripLink) } else { formattedText }
-        if blockLayout, let fts, !fts.isEmpty, let blocks = markdownBlocks {
+        if blockLayout, let fts, !fts.isEmpty, let blocks = markdownBlocks, prefix == nil || !blockTextRanges(blocks).isEmpty {
             MarkdownBlocksView(
                 formattedText: fts,
                 blocks: blocks,
+                text: text,
                 textStyle: textStyle,
                 cardColor: cardColor ?? theme.appColors.receivedQuote,
                 rightToLeft: rightToLeft,
-                blockText: { index, range, font, secretStart, last in blockTextView(fts, blocks, index, range, font, secretStart, last) },
-                metaLine: { metaLineView() }
+                blockText: { index, range, font, secretStart, last, textAlpha in blockTextView(fts, blocks, index, range, font, secretStart, last, textAlpha) },
+                metaLine: { metaLineView() },
+                marksLastBlock: terminal && meta?.isLive != true,
+                ruleWidthText: terminal ? meta.map { reserveSpaceForMeta($0) } : nil,
+                ruleMinWidth: ruleMinWidth,
+                chatHeadings: true
             )
         } else {
             msgContentView()
         }
     }
 
-    private func blockTextView(_ fts: [FormattedText], _ blocks: [MarkdownBlock], _ index: Int, _ range: Range<Int>, _ font: UIFont, _ secretStart: Int, _ last: Bool) -> some View {
+    private func blockTextView(_ fts: [FormattedText], _ blocks: [MarkdownBlock], _ index: Int, _ range: Range<Int>, _ font: UIFont, _ secretStart: Int, _ last: Bool, _ textAlpha: Double) -> some View {
         let r = messageText(
             text,
             fts,
@@ -125,13 +137,15 @@ struct MsgContentView: View {
             sender: index == 0 ? sender : nil,
             mentions: mentions,
             userMemberId: userMemberId,
+            messageSigned: messageSigned,
             showSecrets: showSecrets,
             commands: chat.chatInfo.useCommands && chat.chatInfo.sndReady,
             backgroundColor: containerBackground,
             prefix: index == 0 ? prefix : nil,
             range: range,
             baseFont: font,
-            secretStart: secretStart
+            secretStart: secretStart,
+            textColor: UIColor(messageColor)
         )
         let s = r.string
         let t: Text
@@ -143,12 +157,14 @@ struct MsgContentView: View {
         } else {
             t = Text(AttributedString(s))
         }
-        return msgTextResultView(r, t, showSecrets: $showSecrets, sendCommand: { cmd in sendCommandMsg(chat, cmd) })
+        let bodyFont = UIFont.preferredFont(forTextStyle: textStyle)
+        let box = terminal ? terminalLineBox(font, messageColor.opacity(textAlpha), theme, capsOf: font.pointSize > bodyFont.pointSize ? bodyFont : nil) : nil
+        return msgTextView(r, t, box)
     }
 
     @ViewBuilder
     private func metaLineView() -> some View {
-        if let mt = meta {
+        if let mt = meta, !terminal || mt.isLive {
             (mt.isLive ? Text(AttributedString(typingIndicator(mt.recent))) : Text(verbatim: "")) + reserveSpaceForMeta(mt, newLine: false)
         }
     }
@@ -158,16 +174,18 @@ struct MsgContentView: View {
         let r = messageText(
             text,
             formattedText,
-            markdownBlocks: markdownBlocks,
+            markdownBlocks: blockLayout ? nil : markdownBlocks,
             textStyle: textStyle,
             sender: sender,
             mentions: mentions,
             userMemberId: userMemberId,
+            messageSigned: messageSigned,
             showSecrets: showSecrets,
             commands: chat.chatInfo.useCommands && chat.chatInfo.sndReady,
             backgroundColor: containerBackground,
             prefix: prefix,
-            stripLink: stripLink
+            stripLink: stripLink,
+            textColor: UIColor(messageColor)
         )
         let s = r.string
         let t: Text
@@ -179,7 +197,21 @@ struct MsgContentView: View {
         } else {
             t = Text(AttributedString(s))
         }
-        return msgTextResultView(r, t, showSecrets: $showSecrets, sendCommand: { cmd in sendCommandMsg(chat, cmd) })
+        let box = terminal ? terminalLineBox(UIFont.preferredFont(forTextStyle: textStyle), messageColor, theme) : nil
+        return msgTextView(r, t, box)
+    }
+
+    @ViewBuilder private func msgTextView(_ r: MsgTextResult, _ t: Text, _ box: TerminalLineBox?) -> some View {
+        let v = msgTextResultView(r, t, showSecrets: $showSecrets, sendCommand: { cmd in sendCommandMsg(chat, cmd) }, lineSpacing: box?.spacing ?? 0)
+        if let box {
+            v.modifier(box)
+        } else {
+            v
+        }
+    }
+
+    private var messageColor: Color {
+        textColor ?? messageTextColor(theme)
     }
 
     @inline(__always)
@@ -191,8 +223,21 @@ struct MsgContentView: View {
 
     @inline(__always)
     private func reserveSpaceForMeta(_ mt: CIMeta, newLine: Bool = true) -> Text {
-        (rightToLeft && newLine ? textNewLine : Text(verbatim: "   ")) + ciMetaText(mt, chatTTL: chat.chatInfo.timedMessagesTTL, encrypted: nil, colorMode: .transparent, showViaProxy: showSentViaProxy, showTimesamp: showTimestamp, showSignature: showSignature)
+        if terminal {
+            let separator = rightToLeft && newLine ? textNewLine : Text(verbatim: (rightToLeft ? "\u{200F}" : "\u{200E}") + "   ")
+            return separator + ciMetaText(mt, chatTTL: chat.chatInfo.timedMessagesTTL, encrypted: encrypted, colorMode: .transparent, showStatus: terminalShowsStatus(mt.itemStatus, showTimestamp: showTimestamp), showViaProxy: showSentViaProxy, showTimesamp: showTimestamp, signedFileVerified: signedFileVerified, showSignature: showSignature, showFileEncryption: showFileEncryption, unbreakable: true)
+        }
+        return (rightToLeft && newLine ? textNewLine : Text(verbatim: "   ")) + ciMetaText(mt, chatTTL: chat.chatInfo.timedMessagesTTL, encrypted: nil, colorMode: .transparent, showViaProxy: showSentViaProxy, showTimesamp: showTimestamp, showSignature: showSignature)
     }
+}
+
+private func withLineSpacing(_ s: NSAttributedString, _ lineSpacing: CGFloat) -> NSAttributedString {
+    if lineSpacing <= 0 { return s }
+    let spaced = NSMutableAttributedString(attributedString: s)
+    let style = NSMutableParagraphStyle()
+    style.lineSpacing = lineSpacing
+    spaced.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: spaced.length))
+    return spaced
 }
 
 func msgTextResultView(
@@ -202,10 +247,11 @@ func msgTextResultView(
     sendCommand: ((String) -> Void)? = nil,
     openModal: ((Format) -> Void)? = nil,
     centered: Bool = false,
-    smallFont: Bool = false
+    smallFont: Bool = false,
+    lineSpacing: CGFloat = 0
 ) -> some View {
     t.if(r.hasSecrets, transform: hiddenSecretsView)
-        .if(r.handleTaps) { $0.overlay(handleTextTaps(r.string, showSecrets: showSecrets, sendCommand: sendCommand, openModal: openModal, centered: centered, smallFont: smallFont)) }
+        .if(r.handleTaps) { $0.overlay(handleTextTaps(r.string, showSecrets: showSecrets, sendCommand: sendCommand, openModal: openModal, centered: centered, smallFont: smallFont, lineSpacing: lineSpacing)) }
 }
 
 // smallFont parameter is used to pad height, otherwise CTFrameGetLines fails to see them as lines - it's needed if font is not .body
@@ -216,7 +262,8 @@ private func handleTextTaps(
     sendCommand: ((String) -> Void)? = nil,
     openModal: ((Format) -> Void)? = nil,
     centered: Bool,
-    smallFont: Bool
+    smallFont: Bool,
+    lineSpacing: CGFloat
 ) -> some View {
     return GeometryReader { g in
         Rectangle()
@@ -225,7 +272,7 @@ private func handleTextTaps(
             .simultaneousGesture(DragGesture(minimumDistance: 0).onEnded { event in
                 let t = event.translation
                 if t.width * t.width + t.height * t.height > 100 { return }
-                let framesetter = CTFramesetterCreateWithAttributedString(s as CFAttributedString)
+                let framesetter = CTFramesetterCreateWithAttributedString(withLineSpacing(s, lineSpacing) as CFAttributedString)
                 let paddedSize = smallFont ? CGSize(width: g.size.width, height: g.size.height + 1.0) : g.size
                 let path = CGPath(rect: CGRect(origin: .zero, size: paddedSize), transform: nil)
                 let frame = CTFramesetterCreateFrame(framesetter, CFRangeMake(0, s.length), path, nil)
@@ -278,6 +325,8 @@ private func handleTextTaps(
             if index >= range.location && index < range.location + range.length {
                 if attrs[nameAttrKey] is SimplexNameInfo {
                     planAndConnect(s.attributedSubstring(from: range).string, theme: AppTheme.shared, dismiss: false)
+                } else if let tap = attrs[chainAddressAttrKey] as? ChainAddressTap {
+                    getTopViewController()?.present(openWalletAlert(tap), animated: true)
                 } else if let url = attrs[linkAttrKey] as? String {
                     linkURL = url
                     browser = attrs[webLinkAttrKey] != nil
@@ -328,8 +377,51 @@ private let secretAttrKey = NSAttributedString.Key("chat.simplex.app.secret")
 private let commandAttrKey = NSAttributedString.Key("chat.simplex.app.command")
 private let nameAttrKey = NSAttributedString.Key("chat.simplex.app.name")
 private let modalAttrKey = NSAttributedString.Key("chat.simplex.app.modal")
+let chainAddressAttrKey = NSAttributedString.Key("chat.simplex.app.chainAddress")
 
 typealias MsgTextResult = (string: NSMutableAttributedString, hasSecrets: Bool, handleTaps: Bool)
+
+struct ChainAddressTap {
+    var linkText: ChainLinkText
+    var walletUri: String
+}
+
+func openWalletAlert(_ tap: ChainAddressTap) -> UIAlertController {
+    let link = tap.linkText
+    return alertController(
+        NSLocalizedString("Open in wallet?", comment: "alert title"),
+        message: link.toAddress.map { String.localizedStringWithFormat(NSLocalizedString("%@ to %@", comment: "alert message: chain address link text, shortened address"), link.shown, $0) } ?? link.shown,
+        actions: [
+            cancelAlertAction,
+            UIAlertAction(title: NSLocalizedString("Open", comment: "alert button"), style: .default) { _ in openWallet(tap.walletUri) }
+        ]
+    )
+}
+
+private func openWallet(_ walletUri: String) {
+    guard let url = URL(string: walletUri) else {
+        getTopViewController()?.present(noWalletAlert(walletUri), animated: true)
+        return
+    }
+    UIApplication.shared.open(url) { opened in
+        if !opened { getTopViewController()?.present(noWalletAlert(walletUri), animated: true) }
+    }
+}
+
+func noWalletAlert(_ walletUri: String) -> UIViewController {
+    let qrCode = UIHostingController(rootView: QRCode(uri: walletUri, withLogo: false)).view!
+    qrCode.backgroundColor = .clear
+    return OpenChatAlertViewController(
+        profileName: NSLocalizedString("No wallet app", comment: "alert title"),
+        profileFullName: "",
+        profileImage: qrCode,
+        imageSize: 200,
+        information: NSLocalizedString("Scan the QR code with a wallet on another device.", comment: "alert message"),
+        cancelTitle: NSLocalizedString("Cancel", comment: "alert button"),
+        confirmTitle: NSLocalizedString("Copy", comment: "alert button"),
+        onConfirm: { UIPasteboard.general.string = walletUri }
+    )
+}
 
 // Reusable profile bio/description header: renders the teaser and opens the full
 // description in a sheet when the "Read more" (Format.modal) link is tapped.
@@ -466,6 +558,7 @@ func messageText(
     preview: Bool = false,
     mentions: [String: CIMention]?,
     userMemberId: String?,
+    messageSigned: Bool? = nil,
     showSecrets: Set<Int>?,
     commands: Bool = false,
     backgroundColor: UIColor,
@@ -473,7 +566,8 @@ func messageText(
     stripLink: String? = nil,
     range: Range<Int>? = nil,
     baseFont: UIFont? = nil,
-    secretStart: Int = 0
+    secretStart: Int = 0,
+    textColor: UIColor = .label
 ) -> MsgTextResult {
     let text = if let stripLink { stripTextLink(text, stripLink) } else { text }
     let formattedText = if let stripLink { stripFormattedTextLink(formattedText, stripLink) } else { formattedText }
@@ -482,7 +576,7 @@ func messageText(
     let font = baseFont ?? UIFont.preferredFont(forTextStyle: textStyle)
     let plain: [NSAttributedString.Key: Any] = [
         .font: font,
-        .foregroundColor: UIColor.label
+        .foregroundColor: textColor
     ]
     let secretColor = backgroundColor.withAlphaComponent(1)
     var hasSecrets = false
@@ -536,7 +630,7 @@ func messageText(
         let (descr, font) = segmentFonts(heading)
         let plain: [NSAttributedString.Key: Any] = [
             .font: font,
-            .foregroundColor: UIColor.label
+            .foregroundColor: textColor
         ]
         var link: [NSAttributedString.Key: Any]?
         var bold: UIFont?
@@ -544,12 +638,13 @@ func messageText(
         var snippet: UIFont?
         var small: UIFont?
         var mention: UIFont?
+        var sign: UIFont?
         for ft in fts {
             var t = ft.text
             var attrs = plain
             switch (ft.format) {
             case let .bold(singleStar):
-                if singleStar && markdownBlocks != nil {
+                if singleStar {
                     italic = italic ?? UIFont(descriptor: descr.withSymbolicTraits(.traitItalic) ?? descr, size: descr.pointSize)
                     attrs[.font] = italic
                 } else {
@@ -619,10 +714,10 @@ func messageText(
                     t = viaHost(smpHosts)
                 }
             case let .command(cmdStr):
-                snippet = snippet ?? UIFont.monospacedSystemFont(ofSize: descr.pointSize, weight: .regular)
-                attrs[.font] = snippet
-                t = "/" + cmdStr
                 if !preview && commands {
+                    snippet = snippet ?? UIFont.monospacedSystemFont(ofSize: descr.pointSize, weight: .regular)
+                    attrs[.font] = snippet
+                    t = "/" + cmdStr
                     attrs[.foregroundColor] = uiLinkColor
                     attrs[commandAttrKey] = t
                     handleTaps = true
@@ -650,6 +745,42 @@ func messageText(
                 if !preview {
                     attrs[nameAttrKey] = nameInfo
                     handleTaps = true
+                }
+            case let .chainAddressLink(showText, chainAddress, shortAddress, amount, walletUri):
+                if let messageSigned {
+                    let linkText = chainAddress.linkText(showText, shortAddress: shortAddress, amount: amount, messageSigned: messageSigned)
+                    attrs = linkAttrs()
+                    if linkText.warning != nil {
+                        attrs[.foregroundColor] = UIColor.systemOrange
+                    }
+                    if !preview {
+                        attrs[chainAddressAttrKey] = ChainAddressTap(linkText: linkText, walletUri: walletUri)
+                        handleTaps = true
+                    }
+                    if let label = linkText.label {
+                        res.append(NSAttributedString(string: label + " ", attributes: attrs))
+                    }
+                    if !linkText.signs.isEmpty {
+                        sign = sign ?? UIFont(descriptor: descr.addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.semibold]]), size: descr.pointSize)
+                        var signAttrs = attrs
+                        signAttrs[.font] = sign
+                        if linkText.label == nil {
+                            signAttrs[.underlineStyle] = nil
+                        }
+                        res.append(NSAttributedString(string: linkText.signs.map { $0 + "\u{00A0}" }.joined(), attributes: signAttrs))
+                    }
+                    t = linkText.text
+                    if let chainName = linkText.chainName {
+                        res.append(NSAttributedString(string: t, attributes: attrs))
+                        italic = italic ?? UIFont(descriptor: descr.withSymbolicTraits(.traitItalic) ?? descr, size: descr.pointSize)
+                        attrs[.font] = italic
+                        t = " (\(chainName))"
+                    }
+                    if let warning = linkText.warning {
+                        res.append(NSAttributedString(string: t, attributes: attrs))
+                        attrs[.font] = font
+                        t = " (\(warning))"
+                    }
                 }
             case .email:
                 attrs = linkAttrs()
@@ -702,6 +833,7 @@ struct SwipeExclusionFrames: PreferenceKey {
 }
 
 struct MarkdownView: View {
+    @EnvironmentObject var theme: AppTheme
     var text: String
     var formattedText: [FormattedText]?
     var markdownBlocks: [MarkdownBlock]?
@@ -717,20 +849,22 @@ struct MarkdownView: View {
             MarkdownBlocksView(
                 formattedText: fts,
                 blocks: blocks,
+                text: text,
                 textStyle: .body,
                 cardColor: cardColor,
                 rightToLeft: isRightToLeft(text),
-                blockText: { index, range, font, secretStart, _ in
+                blockText: { index, range, font, secretStart, _, _ in
                     let r = messageText(
                         text, fts, markdownBlocks: blocks, sender: index == 0 ? sender : nil, mentions: mentions, userMemberId: userMemberId,
-                        showSecrets: showSecrets, backgroundColor: UIColor(backgroundColor), range: range, baseFont: font, secretStart: secretStart
+                        showSecrets: showSecrets, backgroundColor: UIColor(backgroundColor), range: range, baseFont: font, secretStart: secretStart,
+                        textColor: UIColor(messageTextColor(theme))
                     )
                     msgTextResultView(r, Text(AttributedString(r.string)), showSecrets: $showSecrets)
                 },
                 metaLine: { EmptyView() }
             )
         } else {
-            let r = messageText(text, formattedText, sender: sender, mentions: mentions, userMemberId: userMemberId, showSecrets: showSecrets, backgroundColor: UIColor(backgroundColor))
+            let r = messageText(text, formattedText, sender: sender, mentions: mentions, userMemberId: userMemberId, showSecrets: showSecrets, backgroundColor: UIColor(backgroundColor), textColor: UIColor(messageTextColor(theme)))
             msgTextResultView(r, Text(AttributedString(r.string)), showSecrets: $showSecrets)
         }
     }
@@ -740,14 +874,16 @@ private struct BlocksLayout {
     let font: UIFont
     let starts: [Int]
     let secrets: [Int]
+    let trailingEmptyLines: Int
     let lastIsText: Bool
 
-    init(_ fts: [FormattedText], _ blocks: [MarkdownBlock], _ textStyle: UIFont.TextStyle) {
+    init(_ fts: [FormattedText], _ blocks: [MarkdownBlock], _ textStyle: UIFont.TextStyle, text: String, terminal: Bool) {
         font = UIFont.preferredFont(forTextStyle: textStyle)
         starts = blocks.reduce(into: [0]) { $0.append($0[$0.count - 1] + $1.textRanges.count) }
         secrets = fts.reduce(into: [0]) { $0.append($0[$0.count - 1] + ($1.isSecret ? 1 : 0)) }
+        trailingEmptyLines = terminal ? 0 : emptyLines(fts, blocks.last?.endIndex ?? 0, fts.count, between: text.unicodeScalars.last != "\n")
         lastIsText = switch blocks.last {
-        case .paragraph, .heading, .quote, .list: true
+        case .paragraph, .heading, .quote, .list: trailingEmptyLines == 0
         default: false
         }
     }
@@ -755,23 +891,38 @@ private struct BlocksLayout {
 
 struct MarkdownBlocksView<BlockText: View, MetaLine: View>: View {
     @AppStorage(DEFAULT_CHAT_ITEM_ROUNDNESS) private var roundness = defaultChatItemRoundness
+    @Environment(\.terminalLayout) private var terminal
     var formattedText: [FormattedText]
     var blocks: [MarkdownBlock]
+    var text: String
     var textStyle: UIFont.TextStyle
     var cardColor: Color
     var rightToLeft: Bool
-    @ViewBuilder var blockText: (_ index: Int, _ range: Range<Int>, _ font: UIFont, _ secretStart: Int, _ last: Bool) -> BlockText
+    @ViewBuilder var blockText: (_ index: Int, _ range: Range<Int>, _ font: UIFont, _ secretStart: Int, _ last: Bool, _ textAlpha: Double) -> BlockText
     @ViewBuilder var metaLine: () -> MetaLine
+    var marksLastBlock = false
+    var ruleWidthText: Text? = nil
+    var ruleMinWidth: CGFloat = 0
+    var chatHeadings = false
 
     var body: some View {
-        let l = BlocksLayout(formattedText, blocks, textStyle)
+        let l = BlocksLayout(formattedText, blocks, textStyle, text: text, terminal: terminal)
         VStack(alignment: .leading, spacing: 0) {
+            emptyLinesGap(leadingEmptyLines(formattedText, blocks), l, between: false)
             ForEach(Array(blocks.enumerated()), id: \.offset) { k, block in
-                if k > 0 && paragraphBreak(blocks[k - 1].endIndex, block.startIndex) {
-                    Color.clear.frame(height: l.font.lineHeight / 2)
+                let emptyHeight = k > 0 ? emptyLinesHeight(emptyLines(formattedText, blocks[k - 1].endIndex, block.startIndex, between: true), l) : 0
+                if k > 0 && terminal && (blocks[k - 1].isCard || block.isCard) {
+                    Color.clear.frame(width: 0, height: max(terminalParagraphGap, emptyHeight))
+                } else if k > 0 && terminal && blocks[k - 1].isHeading && !block.isHeading {
+                    Color.clear.frame(width: 0, height: terminalHeadingBottomGap + emptyHeight)
+                } else if k > 0 && terminal && block.isHeading {
+                    Color.clear.frame(width: 0, height: terminalLevelStep + emptyHeight)
+                } else if emptyHeight > 0 {
+                    Color.clear.frame(width: 0, height: emptyHeight)
                 }
-                blockView(block, l.starts[k], l)
+                blockView(block, l.starts[k], l, last: k == blocks.count - 1 && l.trailingEmptyLines == 0)
             }
+            emptyLinesGap(l.trailingEmptyLines, l)
             if !l.lastIsText {
                 metaLine()
             }
@@ -780,24 +931,28 @@ struct MarkdownBlocksView<BlockText: View, MetaLine: View>: View {
         .environment(\.layoutDirection, rightToLeft ? .rightToLeft : .leftToRight)
     }
 
-    private func text(_ index: Int, _ r: SegmentRange, _ font: UIFont, _ l: BlocksLayout) -> BlockText {
-        blockText(index, r.from..<max(r.from, r.to), font, l.secrets[min(max(r.from, 0), formattedText.count)], l.lastIsText && index == l.starts[l.starts.count - 1] - 1)
+    private func text(_ index: Int, _ r: SegmentRange, _ font: UIFont, _ l: BlocksLayout, textAlpha: Double = 1) -> BlockText {
+        blockText(index, r.from..<max(r.from, r.to), font, l.secrets[min(max(r.from, 0), formattedText.count)], l.lastIsText && index == l.starts[l.starts.count - 1] - 1, textAlpha)
     }
 
-    @ViewBuilder private func blockView(_ block: MarkdownBlock, _ start: Int, _ l: BlocksLayout) -> some View {
+    @ViewBuilder private func blockView(_ block: MarkdownBlock, _ start: Int, _ l: BlocksLayout, last: Bool) -> some View {
         switch block {
         case let .paragraph(content):
             text(start, content, l.font, l)
         case let .heading(level, content):
-            text(start, content, headingFont(l.font, level), l)
+            text(start, content, terminal || chatHeadings ? terminalHeadingFont(l.font, level) : headingFont(l.font, level), l)
         case let .quote(content):
             HStack(alignment: .top, spacing: 10) {
-                RoundedRectangle(cornerRadius: 2).fill(Color(uiColor: .label).opacity(0.16)).frame(width: 4)
-                text(start, content, l.font, l).opacity(0.72)
+                quoteBar()
+                text(start, content, l.font, l, textAlpha: 0.72).opacity(0.72)
             }
             .fixedSize(horizontal: false, vertical: true)
         case let .list(items):
-            ForEach(Array(listEntries(items, 0).enumerated()), id: \.offset) { j, e in
+            let entries = listEntries(items, 0)
+            ForEach(Array(entries.enumerated()), id: \.offset) { j, e in
+                if j > 0 {
+                    emptyLinesGap(emptyLines(formattedText, entries[j - 1].entry.content.to, e.entry.content.from, between: true), l)
+                }
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(e.entry.number ?? "•").font(.system(size: l.font.pointSize))
                     text(start + j, e.entry.content, l.font, l)
@@ -808,10 +963,31 @@ struct MarkdownBlocksView<BlockText: View, MetaLine: View>: View {
             CodeBlockCard(color: cardColor, radius: 12 * roundness, copyText: codeText(content)) {
                 text(start, content, monospacedFont(l.font), l).fixedSize(horizontal: true, vertical: false)
             }
+            .if(terminal) { cardMargins($0.alignmentGuide(.lastTextBaseline) { d in d[explicit: .lastTextBaseline] ?? d[.bottom] - 8 + monospacedFont(l.font).descender }, last) }
         case let .table(columns, header, rows):
             tableView(columns, [header] + rows, start, l)
+                .if(terminal) { cardMargins($0.alignmentGuide(.lastTextBaseline) { d in d[explicit: .lastTextBaseline] ?? d[.bottom] - 4 + l.font.descender }, last) }
         case .rule:
-            Rectangle().fill(Color(uiColor: .secondaryLabel).opacity(0.35)).frame(height: 1).padding(.vertical, 6)
+            if terminal {
+                cardMargins(terminalRule(), last)
+            } else {
+                Rectangle().fill(Color(uiColor: .secondaryLabel).opacity(0.35)).frame(height: 1).padding(.vertical, 6)
+            }
+        }
+    }
+
+    private func cardMargins(_ block: some View, _ last: Bool) -> some View {
+        block
+            .if(last && marksLastBlock) { $0.modifier(MessageLastBlock()) }
+            .padding(.bottom, last && !marksLastBlock ? terminalParagraphGap : 0)
+    }
+
+    @ViewBuilder private func terminalRule() -> some View {
+        let rule = Rectangle().fill(Color(uiColor: .secondaryLabel).opacity(0.35)).frame(height: 1)
+        if let ruleWidthText, blocks.allSatisfy({ if case .rule = $0 { true } else { false } }) {
+            ruleWidthText.fixedSize().hidden().frame(minWidth: ruleMinWidth, alignment: .leading).frame(height: 1).overlay(rule)
+        } else {
+            rule
         }
     }
 
@@ -862,11 +1038,16 @@ struct MarkdownBlocksView<BlockText: View, MetaLine: View>: View {
         }
     }
 
-    private func paragraphBreak(_ from: Int, _ to: Int) -> Bool {
-        let start = min(max(from, 0), formattedText.count)
-        return formattedText[start..<max(start, min(to, formattedText.count))].contains {
-            if case .markup(.paragraphBreak) = $0.format { true } else { false }
+    @ViewBuilder private func emptyLinesGap(_ lines: Int, _ l: BlocksLayout, between: Bool = true) -> some View {
+        if lines > 0 {
+            Color.clear.frame(width: 0, height: emptyLinesHeight(lines, l, between: between))
         }
+    }
+
+    private func emptyLinesHeight(_ lines: Int, _ l: BlocksLayout, between: Bool = true) -> CGFloat {
+        if terminal { return CGFloat(lines) * terminalParagraphGap }
+        let height = CGFloat(lines) * (l.font.lineHeight + l.font.leading)
+        return between && lines > 0 ? height + l.font.leading : height
     }
 
     private func codeText(_ r: SegmentRange) -> String {
@@ -897,6 +1078,30 @@ private extension MarkdownBlock {
     }
 }
 
+private let maxEmptyLines = 100
+
+private func emptyLines(_ fts: [FormattedText], _ from: Int, _ to: Int, between: Bool) -> Int {
+    let start = min(max(from, 0), fts.count)
+    let lineBreaks = fts[start..<max(start, min(to, fts.count))].reduce(0) { n, ft in
+        switch ft.format {
+        case .markup(.lineBreak): n + 1
+        case let .markup(.paragraphBreak(breaks)): n + breaks
+        default: n
+        }
+    }
+    return min(max(0, lineBreaks - (between ? 1 : 0)), maxEmptyLines)
+}
+
+func leadingEmptyLines(_ fts: [FormattedText], _ blocks: [MarkdownBlock]) -> Int {
+    emptyLines(fts, 0, blocks.first?.startIndex ?? 0, between: false)
+}
+
+let quoteBarWidth: CGFloat = 4
+
+func quoteBar() -> some View {
+    RoundedRectangle(cornerRadius: 2).fill(Color(uiColor: .label).opacity(0.16)).frame(width: quoteBarWidth)
+}
+
 private func headingFont(_ font: UIFont, _ level: Int) -> UIFont {
     let scale: CGFloat = switch level {
     case 1: 1.5
@@ -905,6 +1110,10 @@ private func headingFont(_ font: UIFont, _ level: Int) -> UIFont {
     default: 1
     }
     return UIFont(descriptor: boldFont(font).fontDescriptor, size: font.pointSize * scale)
+}
+
+private func terminalHeadingFont(_ font: UIFont, _ level: Int) -> UIFont {
+    UIFont(descriptor: boldFont(font).fontDescriptor, size: font.pointSize * pow(terminalHeadingRatio, CGFloat(max(0, 3 - level))))
 }
 
 private func boldFont(_ font: UIFont) -> UIFont {
@@ -925,6 +1134,7 @@ private func cellAlignment(_ align: TableAlign) -> Alignment {
 
 private struct CodeBlockCard<Content: View>: View {
     @EnvironmentObject var theme: AppTheme
+    @Environment(\.terminalLayout) private var terminal
     var color: Color
     var radius: CGFloat
     var copyText: String
@@ -937,7 +1147,7 @@ private struct CodeBlockCard<Content: View>: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .if(!terminal) { $0.frame(maxWidth: .infinity, alignment: .leading) }
         .overlay(alignment: .topTrailing) {
             if showCopy {
                 Button {
@@ -1020,7 +1230,7 @@ func stripFormattedTextLink(_ ft: [FormattedText]?, _ link: String) -> [Formatte
 
 struct MsgContentView_Previews: PreviewProvider {
     static var previews: some View {
-        let chatItem = ChatItem.getSample(1, .directSnd, .now, "hello")
+        let chatItem = ChatItem.getSample(1, .directSnd, previewDate, "hello")
         return MsgContentView(
             chat: Chat.sampleData,
             text: chatItem.text,

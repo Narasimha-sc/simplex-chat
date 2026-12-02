@@ -15,7 +15,7 @@ while read -r p; do
   if [ -n "$p" ]; then args+=(-m "$p"); fi
 done <<< "${TESTS:-}"
 if [ "${#args[@]}" -gt 0 ]; then
-  args+=(--fail-on=empty)
+  if [ "${ALLOW_EMPTY:-}" != true ]; then args+=(--fail-on=empty); fi
 elif [ "${REDUCED:-}" = true ]; then
   echo "No tests selected"
   exit 0
@@ -26,7 +26,10 @@ attempts=${ATTEMPTS:-1}
 while [ "$i" -le "$attempts" ]; do
   if "$@" "${args[@]}"; then
     break
-  elif [ "$i" -lt "$attempts" ]; then
+  elif [ "$?" -eq 124 ]; then
+    echo "Attempt $i timed out."
+  fi
+  if [ "$i" -lt "$attempts" ]; then
     echo "Attempt $i failed, retrying..."
     sleep 1
   fi

@@ -384,8 +384,7 @@ class BadgeModel: ObservableObject {
 }
 
 enum ChatListBanner {
-    case badgeExpired
-    case badgeIssueFailed
+    case badgeAlert
     case badgePitch
     case getStake
 }
@@ -467,6 +466,8 @@ final class ChatModel: ObservableObject {
     @Published var conditions: ServerOperatorConditions = .empty
 
     var messageDelivery: Dictionary<Int64, () -> Void> = [:]
+
+    var fileUploads: Dictionary<Int64, () -> Void> = [:]
 
     var filesToDelete: Set<URL> = []
 
@@ -591,7 +592,7 @@ final class ChatModel: ObservableObject {
     }
 
     func loadGroupMembers(_ groupInfo: GroupInfo, updateView: @escaping () -> Void = {}) async {
-        let groupMembers = await apiListMembers(groupInfo.groupId)
+        let groupMembers = await apiListMembers(groupInfo.groupId) ?? []
         await MainActor.run {
             if chatId == groupInfo.id {
                 self.groupMembers = groupMembers.map { GMember.init($0) }
@@ -613,6 +614,7 @@ final class ChatModel: ObservableObject {
         } else {
             addChat_(chat, at: 0)
         }
+        ChatTagsModel.shared.addPresetChatTags(chat.chatInfo, chat.chatStats)
         popChatCollector.throttlePopChat(chat.chatInfo.id, currentPosition: 0)
     }
 
@@ -652,12 +654,11 @@ final class ChatModel: ObservableObject {
         updateChat(.group(groupInfo: groupInfo, groupChatScope: nil))
     }
 
-    private func updateChat(_ cInfo: ChatInfo, addMissing: Bool = true) {
+    func updateChat(_ cInfo: ChatInfo, addMissing: Bool = true) {
         if hasChat(cInfo.id) {
             updateChatInfo(cInfo)
         } else if addMissing {
             addChat(Chat(chatInfo: cInfo, chatItems: []))
-            ChatTagsModel.shared.addPresetChatTags(cInfo, ChatStats())
         }
     }
 
@@ -798,16 +799,46 @@ final class ChatModel: ObservableObject {
         return itemAdded
     }
 
+    func applyChatItemUpdate(_ cInfo: ChatInfo, _ cItem: ChatItem, _ prevItem: ChatItem) -> Bool {
+        var chatAdded = false
+        if cInfo.groupChatScope() == nil {
+            if let chat = getChat(cInfo.id) {
+                if chat.chatItems.last?.id == cItem.id {
+                    chat.chatItems = [cItem]
+                }
+                let unread = unreadCountChange(prevItem, cItem) { $0.isRcvNew }
+                let mentions = unreadCountChange(prevItem, cItem) { $0.isRcvNew && $0.meta.userMention }
+                if unread != 0 || mentions != 0 {
+                    unreadCollector.changeUnreadCounter(cInfo.id, by: unread, unreadMentions: mentions)
+                }
+            } else {
+                addChat(Chat(chatInfo: cInfo, chatItems: [cItem]))
+                chatAdded = true
+            }
+            if cItem.isDeletedContent || cItem.meta.itemDeleted != nil {
+                VoiceItemState.stopVoiceInChatView(cInfo, cItem)
+            }
+        }
+        if let ciIM = getCIItemsModel(cInfo, cItem), let i = getChatItemIndex(ciIM, cItem) {
+            _replaceChatItem(ciIM, at: i, with: cItem)
+        }
+        return chatAdded
+    }
+
+    private func _replaceChatItem(_ ciIM: ItemsModel, at i: Int, with cItem: ChatItem) {
+        let oldStatus = ciIM.reversedChatItems[i].meta.itemStatus
+        let newStatus = cItem.meta.itemStatus
+        var ci = cItem
+        if shouldKeepOldSndCIStatus(oldStatus: oldStatus, newStatus: newStatus) {
+            ci.meta.itemStatus = oldStatus
+        }
+        _updateChatItem(ciIM: ciIM, at: i, with: ci)
+        ChatItemDummyModel.shared.sendUpdate() // TODO [knocking] review what's this
+    }
+
     private func _upsertChatItem(_ ciIM: ItemsModel, _ cInfo: ChatInfo, _ cItem: ChatItem) -> Bool {
         if let i = getChatItemIndex(ciIM, cItem) {
-            let oldStatus = ciIM.reversedChatItems[i].meta.itemStatus
-            let newStatus = cItem.meta.itemStatus
-            var ci = cItem
-            if shouldKeepOldSndCIStatus(oldStatus: oldStatus, newStatus: newStatus) {
-                ci.meta.itemStatus = oldStatus
-            }
-            _updateChatItem(ciIM: ciIM, at: i, with: ci)
-            ChatItemDummyModel.shared.sendUpdate() // TODO [knocking] review what's this
+            _replaceChatItem(ciIM, at: i, with: cItem)
             return false
         } else {
             ciIM.reversedChatItems.insert(cItem, at: hasLiveDummy ? 1 : 0)
@@ -1466,6 +1497,10 @@ final class Chat: ObservableObject, Identifiable, ChatLike {
     }
 
     public static var sampleData: Chat = Chat(chatInfo: ChatInfo.sampleData.direct, chatItems: [])
+}
+
+func profileChatLayout(_ user: User?, _ appLayout: ChatLayout = chatLayoutDefault.get()) -> ChatLayout {
+    user?.uiThemes?.chatLayout?.known ?? appLayout.known ?? .classic
 }
 
 final class GMember: ObservableObject, Identifiable {
