@@ -1,6 +1,5 @@
 package chat.simplex.common
 
-import androidx.compose.desktop.ui.tooling.preview.Preview
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import chat.simplex.common.model.*
@@ -18,6 +18,7 @@ import chat.simplex.common.platform.*
 import chat.simplex.common.ui.theme.DEFAULT_START_MODAL_WIDTH
 import chat.simplex.common.ui.theme.SimpleXTheme
 import chat.simplex.common.views.TerminalView
+import chat.simplex.common.views.chat.item.addPinchListener
 import chat.simplex.common.views.helpers.*
 import chat.simplex.res.*
 import dev.icerock.moko.resources.compose.painterResource
@@ -131,7 +132,10 @@ private fun ApplicationScope.AppWindow(closedByError: MutableState<Boolean>) {
     }, title = "SimpleX") {
 //      val hardwareAccelerationDisabled = remember { listOf(GraphicsApi.SOFTWARE_FAST, GraphicsApi.SOFTWARE_COMPAT, GraphicsApi.UNKNOWN).contains(window.renderApi) }
       simplexWindowState.window = window
-      AppScreen()
+      val parentUriHandler = LocalUriHandler.current
+      CompositionLocalProvider(LocalUriHandler provides remember { desktopUriHandler(desktopPlatform, thisInstallation(), parentUriHandler, ::runProcess, ::startProcess, ::windowsSchemeHasApp, ::windowsShellOpen) }) {
+        AppScreen()
+      }
       if (simplexWindowState.openDialog.isAwaiting) {
         FileDialogChooser(
           title = "SimpleX",
@@ -203,6 +207,7 @@ private fun ApplicationScope.AppWindow(closedByError: MutableState<Boolean>) {
             AppLock.appWasHidden()
           }
         })
+        if (desktopPlatform.isMac()) addPinchListener(window.rootPane)
       }
     }
   }
@@ -305,10 +310,4 @@ class DialogState<T> {
   }
 
   fun onResult(result: T) = onResult!!.complete(result)
-}
-
-@Preview
-@Composable
-fun AppPreview() {
-  AppScreen()
 }
