@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import chat.simplex.common.model.*
@@ -120,6 +121,22 @@ private fun ApplicationScope.AppWindow(closedByError: MutableState<Boolean>) {
   }
 
   simplexWindowState.windowState = windowState
+  val unreadTotal by remember {
+    derivedStateOf {
+      val active = ChatModel.chats.value.sumOf { c ->
+        when (c.chatInfo.chatSettings?.enableNtfs) {
+          MsgFilter.All -> c.chatStats.unreadCount
+          MsgFilter.Mentions -> minOf(c.chatStats.unreadMentions, c.chatStats.unreadCount)
+          else -> 0
+        }
+      }
+      val others = ChatModel.users.sumOf { u ->
+        if (!u.user.activeUser && !u.user.hidden && u.user.showNtfs) u.unreadCount else 0
+      }
+      active + others
+    }
+  }
+  val windowTitle = if (unreadTotal > 0) "SimpleX [$unreadTotal]" else "SimpleX"
   // Reload all strings in all @Composable's after language change at runtime
   if (remember { ChatController.appPrefs.appLanguage.state }.value != "") {
     Window(state = windowState, visible = simplexWindowState.windowVisible.value, icon = painterResource(MR.images.ic_simplex), onCloseRequest = { handleCloseRequest(closedByError) }, onKeyEvent = {
@@ -128,10 +145,13 @@ private fun ApplicationScope.AppWindow(closedByError: MutableState<Boolean>) {
       } else {
         false
       }
-    }, title = "SimpleX") {
+    }, title = windowTitle) {
 //      val hardwareAccelerationDisabled = remember { listOf(GraphicsApi.SOFTWARE_FAST, GraphicsApi.SOFTWARE_COMPAT, GraphicsApi.UNKNOWN).contains(window.renderApi) }
       simplexWindowState.window = window
-      AppScreen()
+      val parentUriHandler = LocalUriHandler.current
+      CompositionLocalProvider(LocalUriHandler provides remember { desktopUriHandler(desktopPlatform, thisInstallation(), parentUriHandler, ::runProcess, ::startProcess, ::windowsSchemeHasApp, ::windowsShellOpen) }) {
+        AppScreen()
+      }
       if (simplexWindowState.openDialog.isAwaiting) {
         FileDialogChooser(
           title = "SimpleX",
