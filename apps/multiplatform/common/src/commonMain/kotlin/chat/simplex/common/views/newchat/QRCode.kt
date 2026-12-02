@@ -60,6 +60,8 @@ fun SimpleXLinkQRCode(
   )
 }
 
+val LocalFixedQRCode = staticCompositionLocalOf<ImageBitmap?> { null }
+
 @Composable
 fun QRCode(
   connReq: String,
@@ -73,10 +75,11 @@ fun QRCode(
   val scope = rememberCoroutineScope()
   val logoSize = if (small) 0.21f else 0.16f
   val errorLevel = if (small) QrCode.ErrorLevel.M else QrCode.ErrorLevel.L
+  val fixedQRCode = LocalFixedQRCode.current
   val qr = remember(connReq, tintColor, withLogo) {
-    qrCodeBitmap(connReq, 1024, errorLevel).replaceColor(Color.Black.toArgb(), tintColor.toArgb())
-      .let { if (withLogo) it.addLogo(logoSize) else it }
-  }
+    (fixedQRCode ?: qrCodeBitmap(connReq, 1024, errorLevel))?.replaceColor(Color.Black.toArgb(), tintColor.toArgb())
+      ?.let { if (withLogo) it.addLogo(logoSize) else it }
+  } ?: return
   Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
     Image(
       bitmap = qr,
@@ -89,8 +92,8 @@ fun QRCode(
         .then(modifier)
         .clickable {
           scope.launch {
-            val image = qrCodeBitmap(connReq, 1024, errorLevel).replaceColor(Color.Black.toArgb(), tintColor.toArgb())
-              .let { if (withLogo) it.addLogo(logoSize) else it }
+            val image = qrCodeBitmap(connReq, 1024, errorLevel)?.replaceColor(Color.Black.toArgb(), tintColor.toArgb())
+              ?.let { if (withLogo) it.addLogo(logoSize) else it } ?: return@launch
             val file = saveTempImageUncompressed(image, true)
             if (file != null) {
               shareFile("", CryptoFile.plain(file.absolutePath))
@@ -102,8 +105,13 @@ fun QRCode(
   }
 }
 
-fun qrCodeBitmap(content: String, size: Int = 1024, errorLevel: QrCode.ErrorLevel): ImageBitmap {
-  val qrCode = QrCodeEncoder().addAutomatic(content).setError(errorLevel).fixate()
+fun qrCodeBitmap(content: String, size: Int = 1024, errorLevel: QrCode.ErrorLevel): ImageBitmap? {
+  val qrCode = try {
+    QrCodeEncoder().addAutomatic(content).setError(errorLevel).fixate()
+  } catch (e: Exception) {
+    Log.e(TAG, "qrCodeBitmap error: ${e.message}")
+    return null
+  }
   /** See [QrCodeGeneratorImage.initialize] and [FiducialImageEngine.configure] for size calculation */
   val numModules = QrCode.totalModules(qrCode.version)
   // Hide border on light themes to make it fit to the same place as camera in QRCodeScanner.
@@ -127,6 +135,6 @@ expect fun ImageBitmap.replaceColor(from: Int, to: Int): ImageBitmap
 @Composable
 fun PreviewQRCode() {
   SimpleXTheme {
-    QRCode(connReq = "https://simplex.chat/contact#/?v=1&smp=smp%3A%2F%2FPQUV2eL0t7OStZOoAsPEV2QYWt4-xilbakvGUGOItUo%3D%40smp6.simplex.im%2FK1rslx-m5bpXVIdMZg9NLUZ_8JBm8xTt%23MCowBQYDK2VuAyEALDeVe-sG8mRY22LsXlPgiwTNs9dbiLrNuA7f3ZMAJ2w%3D")
+    QRCode(connReq = "https://smp6.simplex.im/a#lrdvu2d8A1GumSmoKb2krQmtKhWXq-tyGpHuM7aMwsw", small = true)
   }
 }

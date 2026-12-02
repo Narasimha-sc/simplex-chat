@@ -167,7 +167,7 @@ struct TerminalView: View {
 func sendTerminalCmd(_ cmd: String) async {
     let start: Date = .now
     await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-        let d = sendSimpleXCmdStr(cmd, retryNum: 0)
+        let d = sendSimpleXCmdStr(cmd, nil, 0)
         Task {
             guard let d else {
                 await TerminalItems.shared.addCommand(start, ChatCommand.string(cmd), APIResult<ChatResponse2>.error(.invalidJSON(json: nil)))
@@ -194,8 +194,8 @@ struct TerminalView_Previews: PreviewProvider {
     static var previews: some View {
         let chatModel = ChatModel()
         chatModel.terminalItems = [
-            .err(.now, APIResult<ChatResponse2>.invalid(type: "contactSubscribed", json: "{}".data(using: .utf8)!).unexpected),
-            .err(.now, APIResult<ChatResponse2>.invalid(type: "newChatItems", json: "{}".data(using: .utf8)!).unexpected)
+            .err(previewDate, APIResult<ChatResponse2>.invalid(type: "contactSubscribed", json: "{}".data(using: .utf8)!).unexpected),
+            .err(previewDate + 1, APIResult<ChatResponse2>.invalid(type: "newChatItems", json: "{}".data(using: .utf8)!).unexpected)
         ]
         return NavigationView {
             TerminalView()

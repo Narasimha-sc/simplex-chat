@@ -37,6 +37,7 @@ let DEFAULT_PRIVACY_SHOW_CHAT_PREVIEWS = "privacyShowChatPreviews"
 let DEFAULT_PRIVACY_VERIFY_SIMPLEX_NAMES = "privacyVerifySimplexNames"
 let DEFAULT_PRIVACY_SHOW_SIGNATURE = "privacyShowSignature"
 let DEFAULT_PRIVACY_SHOW_FILE_ENCRYPTION = "privacyShowEncryption"
+let DEFAULT_PRIVACY_CONTACT_DELETION = "privacyContactDeletion"
 let DEFAULT_PRIVACY_SAVE_LAST_DRAFT = "privacySaveLastDraft"
 let DEFAULT_PRIVACY_PROTECT_SCREEN = "privacyProtectScreen"
 let DEFAULT_PRIVACY_DELIVERY_RECEIPTS_SET = "privacyDeliveryReceiptsSet"
@@ -57,6 +58,7 @@ let DEFAULT_USER_INTERFACE_STYLE = "userInterfaceStyle" // deprecated, only used
 let DEFAULT_PROFILE_IMAGE_CORNER_RADIUS = "profileImageCornerRadius"
 let DEFAULT_CHAT_ITEM_ROUNDNESS = "chatItemRoundness"
 let DEFAULT_CHAT_ITEM_TAIL = "chatItemTail"
+let DEFAULT_CHAT_LAYOUT = "chatLayout"
 let DEFAULT_ONE_HAND_UI_CARD_SHOWN = "oneHandUICardShown"
 let DEFAULT_ADDRESS_CREATION_CARD_SHOWN = "addressCreationCardShown"
 let DEFAULT_SUPPORTER_BANNER_SHOWN = "supporterBannerShown"
@@ -70,6 +72,7 @@ let DEFAULT_SIGN_MESSAGE_ALERT_SHOWN = "signMessageAlertShown"
 let DEFAULT_SHOW_HIDDEN_PROFILES_NOTICE = "showHiddenProfilesNotice"
 let DEFAULT_SHOW_MUTE_PROFILE_ALERT = "showMuteProfileAlert"
 let DEFAULT_SHOW_REPORTS_IN_SUPPORT_CHAT_ALERT = "showReportsInSupportChatAlert"
+let DEFAULT_SHOW_ADDRESS_SIGNING_NOTICE = "showAddressSigningNotice"
 let DEFAULT_WHATS_NEW_VERSION = "defaultWhatsNewVersion"
 let DEFAULT_ONBOARDING_STAGE = "onboardingStage"
 let DEFAULT_MIGRATION_TO_STAGE = "migrationToStage"
@@ -116,6 +119,7 @@ let appDefaults: [String: Any] = [
     DEFAULT_PRIVACY_PROTECT_SCREEN: false,
     DEFAULT_PRIVACY_DELIVERY_RECEIPTS_SET: false,
     DEFAULT_PRIVACY_MEDIA_BLUR_RADIUS: 0,
+    DEFAULT_PRIVACY_CONTACT_DELETION: ContactDeletion.ask.rawValue,
     DEFAULT_EXPERIMENTAL_CALLS: false,
     DEFAULT_CHAT_V3_DB_MIGRATION: V3DBMigrationState.offer.rawValue,
     DEFAULT_DEVELOPER_TOOLS: false,
@@ -123,6 +127,7 @@ let appDefaults: [String: Any] = [
     DEFAULT_PROFILE_IMAGE_CORNER_RADIUS: defaultProfileImageCorner,
     DEFAULT_CHAT_ITEM_ROUNDNESS: defaultChatItemRoundness,
     DEFAULT_CHAT_ITEM_TAIL: true,
+    DEFAULT_CHAT_LAYOUT: ChatLayout.classic.rawValue,
     DEFAULT_ONE_HAND_UI_CARD_SHOWN: false,
     DEFAULT_ADDRESS_CREATION_CARD_SHOWN: false,
     DEFAULT_SUPPORTER_BANNER_SHOWN: false,
@@ -136,6 +141,7 @@ let appDefaults: [String: Any] = [
     DEFAULT_SHOW_HIDDEN_PROFILES_NOTICE: true,
     DEFAULT_SHOW_MUTE_PROFILE_ALERT: true,
     DEFAULT_SHOW_REPORTS_IN_SUPPORT_CHAT_ALERT: true,
+    DEFAULT_SHOW_ADDRESS_SIGNING_NOTICE: true,
     DEFAULT_ONBOARDING_STAGE: OnboardingStage.onboardingComplete.rawValue,
     DEFAULT_CUSTOM_DISAPPEARING_MESSAGE_TIME: 300,
     DEFAULT_SHOW_UNREAD_AND_FAVORITES: false,
@@ -170,6 +176,7 @@ let hintDefaults = [
     DEFAULT_SHOW_HIDDEN_PROFILES_NOTICE,
     DEFAULT_SHOW_MUTE_PROFILE_ALERT,
     DEFAULT_SHOW_REPORTS_IN_SUPPORT_CHAT_ALERT,
+    DEFAULT_SHOW_ADDRESS_SIGNING_NOTICE,
     DEFAULT_SHOW_DELETE_CONVERSATION_NOTICE,
     DEFAULT_SHOW_DELETE_CONTACT_NOTICE
 ]
@@ -214,9 +221,13 @@ let shouldDeleteDatabaseBackupsDefault = BoolDefault(defaults: UserDefaults.stan
 
 let connectViaLinkTabDefault = EnumDefault<ConnectViaLinkTab>(defaults: UserDefaults.standard, forKey: DEFAULT_CONNECT_VIA_LINK_TAB, withDefault: .scan)
 
+let chatLayoutDefault = EnumDefault<ChatLayout>(defaults: UserDefaults.standard, forKey: DEFAULT_CHAT_LAYOUT, withDefault: .classic)
+
 let privacySimplexLinkModeDefault = EnumDefault<SimpleXLinkMode>(defaults: UserDefaults.standard, forKey: DEFAULT_PRIVACY_SIMPLEX_LINK_MODE, withDefault: .description)
 
 let privacyLocalAuthModeDefault = EnumDefault<LAMode>(defaults: UserDefaults.standard, forKey: DEFAULT_LA_MODE, withDefault: .system)
+
+let privacyContactDeletionDefault = EnumDefault<ContactDeletion>(defaults: UserDefaults.standard, forKey: DEFAULT_PRIVACY_CONTACT_DELETION, withDefault: .ask)
 
 let privacyDeliveryReceiptsSet = BoolDefault(defaults: UserDefaults.standard, forKey: DEFAULT_PRIVACY_DELIVERY_RECEIPTS_SET)
 
@@ -228,6 +239,8 @@ let showDeleteConversationNoticeDefault = BoolDefault(defaults: UserDefaults.sta
 let showDeleteContactNoticeDefault = BoolDefault(defaults: UserDefaults.standard, forKey: DEFAULT_SHOW_DELETE_CONTACT_NOTICE)
 
 let showReportsInSupportChatAlertDefault = BoolDefault(defaults: UserDefaults.standard, forKey: DEFAULT_SHOW_REPORTS_IN_SUPPORT_CHAT_ALERT)
+
+let showAddressSigningNoticeDefault = BoolDefault(defaults: UserDefaults.standard, forKey: DEFAULT_SHOW_ADDRESS_SIGNING_NOTICE)
 
 /// after importing new database, this flag will be set and unset only after importing app settings in `initializeChat` */
 let shouldImportAppSettingsDefault = BoolDefault(defaults: UserDefaults.standard, forKey: DEFAULT_SHOULD_IMPORT_APP_SETTINGS)
@@ -303,7 +316,9 @@ struct SettingsView: View {
     @EnvironmentObject var chatModel: ChatModel
     @EnvironmentObject var sceneDelegate: SceneDelegate
     @EnvironmentObject var theme: AppTheme
+    @ObservedObject private var badgeModel = BadgeModel.shared
     @State private var showProgress: Bool = false
+    var versionText: String? = appVersion
 
     var body: some View {
         ZStack {
@@ -360,6 +375,7 @@ struct SettingsView: View {
                 }
             }
 
+            let badgeRow = badgeRowTexts()
             Section {
                 NavigationLink {
                     BadgesView()
@@ -371,9 +387,12 @@ struct SettingsView: View {
                             .resizable()
                             .scaledToFit()
                             .frame(width: 24, height: 24)
-                        Text("Supporter perks").padding(.leading, indent)
+                        Text(badgeRow.label).padding(.leading, indent)
                     }
                 }
+            } footer: {
+                Text(badgeRow.benefits)
+                    .foregroundColor(theme.colors.secondary)
             }
 
             Section(header: Text("Advanced settings").foregroundColor(theme.colors.secondary)) {
@@ -391,10 +410,8 @@ struct SettingsView: View {
                         .navigationTitle("Notifications")
                         .modifier(ThemedBackground(grouped: true))
                 } label: {
-                    HStack {
-                        notificationsIcon()
-                        Text("Notifications")
-                    }
+                    let (icon, color) = notificationsIcon()
+                    settingsRow(icon, color: color) { Text("Notifications") }
                 }
                 .disabled(chatModel.chatRunning != true)
 
@@ -412,12 +429,12 @@ struct SettingsView: View {
                         .navigationBarTitle("App version")
                         .modifier(ThemedBackground(grouped: true))
                 } label: {
-                    Text(verbatim: "v\(appVersion ?? "?")")
+                    Text(verbatim: "v\(versionText ?? "?")")
                 }
             }
 
             if isInUS {
-                Section(header: Text("You can now invest in SimpleX Chat").foregroundColor(theme.colors.secondary)) {
+                Section(header: Text("Own a part of SimpleX Chat").foregroundColor(theme.colors.secondary)) {
                     NavigationLink {
                         GetStakeView(fromSettings: true, showFirstImage: true)
                             .navigationBarTitle("", displayMode: .inline)
@@ -432,6 +449,14 @@ struct SettingsView: View {
         .onDisappear {
             chatModel.showingTerminal = false
             chatModel.terminalItems = []
+        }
+    }
+
+    private func badgeRowTexts() -> (label: LocalizedStringKey, benefits: LocalizedStringKey) {
+        switch currentShownBadge()?.badgeType {
+        case nil: return ("Support SimpleX", "Larger files available for longer.")
+        case .legend?: return ("Your legend badge", "Files up to 5 GB, stored for 21 days.")
+        default: return ("Your badge", "Files up to 2 GB, stored for 7 days.")
         }
     }
 
@@ -551,7 +576,7 @@ struct SettingsView: View {
         case error(LocalizedStringKey, String)
     }
 
-    private func notificationsIcon() -> some View {
+    private func notificationsIcon() -> (String, Color) {
         let icon: String
         let color: Color
         switch (chatModel.tokenStatus) {
@@ -581,9 +606,7 @@ struct SettingsView: View {
             icon = "bolt"
             color = theme.colors.secondary
         }
-        return Image(systemName: icon)
-            .padding(.trailing, 9)
-            .foregroundColor(color)
+        return (icon, color)
     }
 }
 
@@ -624,7 +647,7 @@ struct SettingsView_Previews: PreviewProvider {
     static var previews: some View {
         let chatModel = ChatModel()
         chatModel.currentUser = User.sampleData
-        return SettingsView()
+        return SettingsView(versionText: "7.1")
             .environmentObject(chatModel)
     }
 }

@@ -15,6 +15,15 @@ on:
         description: Also test the latest released app, to tell a branch's failure from the runner's
         type: boolean
         default: false
+      armv7a:
+        description: Also build the core library for 32-bit Arm (armeabi-v7a)
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      armv7a:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -29,8 +38,10 @@ env:
   CABAL_VER: 3.10.2.0
   JAVA_VER: 17
   CORE_PKG: android-core-arm64-v8a.tar.gz
+  CORE32_PKG: android-core-armeabi-v7a.tar.gz
   BACKEND_PKG: desktop-linux-backend.tar.gz
   APK: android-foss-arm64-v8a-debug.apk
+  APK32: android-foss-armeabi-v7a-debug.apk
 
 jobs:
   plan:
@@ -41,9 +52,12 @@ jobs:
       run-claude: ${{ steps.jobs.outputs.claude }}
       run-backend: ${{ steps.jobs.outputs.backend }}
       run-release: ${{ steps.jobs.outputs.release }}
+      run-armv7a: ${{ steps.jobs.outputs.armv7a }}
       claude-backend: ${{ steps.scope.outputs.backend }}
       core: ${{ steps.names.outputs.core }}
       core-run: ${{ steps.core.outputs.run-id }}
+      core32: ${{ steps.names.outputs.core32 }}
+      core32-run: ${{ steps.core32.outputs.run-id }}
       backend: ${{ steps.names.outputs.backend }}
       backend-run: ${{ steps.backend.outputs.run-id }}
     steps:
@@ -53,10 +67,12 @@ jobs:
           CLAUDE: ${{ inputs.claude }}
           BACKEND: ${{ inputs.backend }}
           RELEASE: ${{ inputs.release }}
+          ARMV7A: ${{ inputs.armv7a }}
         run: |
           echo "claude=$CLAUDE" | tee -a "$GITHUB_OUTPUT"
           echo "backend=$BACKEND" | tee -a "$GITHUB_OUTPUT"
           echo "release=$RELEASE" | tee -a "$GITHUB_OUTPUT"
+          echo "armv7a=$ARMV7A" | tee -a "$GITHUB_OUTPUT"
 
       - name: Checkout code
         uses: actions/checkout@v6
@@ -85,7 +101,9 @@ jobs:
       - name: Artifact names
         id: names
         run: |
-          echo "core=android-core-${{ hashFiles('src/**', 'cabal.project', 'simplex-chat.cabal', 'PRIVACY.md', 'flake.nix', 'flake.lock', 'scripts/nix/**', 'scripts/ci/android/build-core.sh') }}" >> "$GITHUB_OUTPUT"
+          core_hash=${{ hashFiles('src/**', 'cabal.project', 'simplex-chat.cabal', 'PRIVACY.md', 'flake.nix', 'flake.lock', 'scripts/nix/**', 'scripts/ci/android/build-core.sh') }}
+          echo "core=android-core-$core_hash" >> "$GITHUB_OUTPUT"
+          echo "core32=android-core-armeabi-v7a-$core_hash" >> "$GITHUB_OUTPUT"
           echo "backend=desktop-linux-backend-${{ hashFiles('src/**', 'apps/simplex-chat/**', 'apps/simplex-directory-service/Main.hs', 'apps/simplex-directory-service/src/**', 'cabal.project', 'simplex-chat.cabal', 'scripts/ci/desktop-linux/build-backend.sh') }}" >> "$GITHUB_OUTPUT"
 
       - name: Find core library
@@ -93,6 +111,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/ci/desktop-linux/earlier-run.sh "${{ steps.names.outputs.core }}"
+
+      - name: Find core library for armv7a
+        id: core32
+        if: steps.jobs.outputs.armv7a == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci/desktop-linux/earlier-run.sh "${{ steps.names.outputs.core32 }}"
 
       - name: Find backend
         id: backend
@@ -173,11 +198,91 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+  core-armv7a:
+    name: core library for Android armv7a
+    needs: plan
+    if: needs.plan.outputs.run-armv7a == 'true' && needs.plan.outputs.core32-run == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          filter: tree:0
+
+      - name: Show runner
+        run: |
+          lsb_release -ds
+          nproc
+          free -h
+          df -h /
+
+      - name: Build core library
+        run: scripts/ci/android/build-core.sh ~/core/${{ env.CORE32_PKG }} armv7a
+
+      - name: Upload core library
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ needs.plan.outputs.core32 }}
+          path: ~/core/${{ env.CORE32_PKG }}
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+
+  app-armv7a:
+    name: Android app for armv7a
+    needs: [plan, core-armv7a]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.run-armv7a == 'true' && needs.core-armv7a.result != 'cancelled' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Download core library
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.plan.outputs.core32 }}
+          path: ~/core
+          run-id: ${{ needs.plan.outputs.core32-run || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Install core library
+        run: scripts/ci/android/install-core.sh ~/core/${{ env.CORE32_PKG }} armeabi-v7a
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: corretto
+          java-version: ${{ env.JAVA_VER }}
+
+      - name: Build app
+        working-directory: apps/multiplatform
+        run: |
+          printf 'application_id.suffix=.debug\napp.name=SimpleX Debug\n' > local.properties
+          ./gradlew --no-daemon --console=plain -Psimplex.assets.dir=../../assets -Pandroid.injected.build.abi=armeabi-v7a :android:assembleFossDebug
+          mkdir -p "$RUNNER_TEMP/apk"
+          ls -la android/build/intermediates/apk/foss/debug
+          cp "android/build/intermediates/apk/foss/debug/$APK32" "$RUNNER_TEMP/apk"
+          unzip -l "$RUNNER_TEMP/apk/$APK32" | grep -E ' lib/'
+
+      - name: Upload app
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-app-armeabi-v7a
+          path: ${{ runner.temp }}/apk/${{ env.APK32 }}
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
   app:
     name: Android app in the emulator
     needs: [plan, core, backend]
     # core and backend are skipped when an earlier run built them, and backend also when the run doesn't start it
-    if: ${{ !cancelled() && !failure() && needs.plan.result == 'success' }}
+    if: ${{ !cancelled() && !failure() && needs.plan.result == 'success' && needs.core.result != 'cancelled' && needs.backend.result != 'cancelled' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
@@ -250,14 +355,18 @@ jobs:
           unzip -l "$RUNNER_TEMP/apk/$APK" | grep -E ' lib/'
 
       - name: Upload app
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && needs.plan.outputs.run-claude == 'true' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: android-app
           path: ${{ runner.temp }}/apk/${{ env.APK }}
           compression-level: 0
-          retention-days: 1
+          retention-days: 14
           if-no-files-found: error
+
+      - name: Check core imports
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: python3 scripts/ci/android/check-imports.py "$RUNNER_TEMP/apk/$APK" arm64-v8a "$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/26"
 
       - name: Install emulator and system image
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -274,6 +383,7 @@ jobs:
         run: scripts/ci/android/emulator.sh reverse 5223
 
       - name: Run smoke test
+        id: smoke
         if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.backend.outcome != 'failure' && steps.reach.outcome != 'failure' }}
         env:
           BACKEND: ${{ steps.reach.outcome }}
@@ -283,6 +393,20 @@ jobs:
             cases=backend
           fi
           scripts/ci/android/smoke-test.sh "$RUNNER_TEMP/apk/$APK" "$RUNNER_TEMP/smoke-test" ${cases:-}
+
+      - name: Emulator state after a failed smoke test
+        if: ${{ !cancelled() && steps.smoke.outcome == 'failure' }}
+        run: |
+          adb devices
+          pgrep -af qemu-system || echo "no emulator process"
+          sudo dmesg | tail -n 40
+          free -m
+          crashes=$(ls -d /tmp/android-"$USER"/emu-crash-* 2> /dev/null || true)
+          if [ -n "$crashes" ]; then
+            find $crashes -type f -exec ls -la {} +
+            mkdir -p "$RUNNER_TEMP/smoke-test/emulator-crashes"
+            cp -r $crashes "$RUNNER_TEMP/smoke-test/emulator-crashes/"
+          fi
 
       - name: Stop test backend
         if: ${{ !cancelled() && steps.backend.outcome != 'skipped' }}
@@ -363,6 +487,14 @@ jobs:
 
       - name: Boot emulator
         run: scripts/ci/android/emulator.sh start "$RUNNER_TEMP/claude-test/screens"
+
+      - name: Add test images
+        run: |
+          adb push tests/fixtures/test.jpg /sdcard/Pictures/test-card.jpg
+          adb push tests/fixtures/logo-large-rgba.png /sdcard/Pictures/simplex-logo.png
+          for image in test-card.jpg simplex-logo.png; do
+            adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/$image"
+          done
 
       - name: Reach the test backend
         if: steps.backend.outcome == 'success'
