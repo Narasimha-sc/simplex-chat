@@ -379,18 +379,39 @@ struct ChatListView: View {
         }
     }
     
-    // the onboarding cards replace the whole chat list, and the support-ended banner lives in the
-    // list - a lapsed supporter is not a newcomer, and must be told even with no conversations yet
+    // the onboarding cards replace the whole chat list, and the badge alert banner lives in the
+    // list - a supporter is not a newcomer, and must be told even with no conversations yet
     private var shouldShowOnboarding: Bool {
-        !addressCreationCardShown && !chatModel.chats.isEmpty && !hasConversations && !supportEnded && !badgeIssueFailed
+        !addressCreationCardShown && !chatModel.chats.isEmpty && !hasConversations && bannerBadgeAlert == nil
     }
 
-    private var supportEnded: Bool {
-        badgeModel.alert?.kind == .supportEnded && badgeModel.userId == chatModel.currentUser?.userId
+    // the current profile's badge alert, if it is a kind the chat list has a banner for
+    private var bannerBadgeAlert: BadgeAlert? {
+        guard let alert = badgeModel.alert, badgeModel.userId == chatModel.currentUser?.userId else { return nil }
+        switch alert.kind {
+        case .supportEnded, .issueFailed, .subscriptionEnded, .paymentIssue, .subscriptionCancelled, .renewalApproaching: return alert
+        case .prepaidEnding, .unknown: return nil
+        }
     }
 
-    private var badgeIssueFailed: Bool {
-        badgeModel.alert?.kind == .issueFailed && badgeModel.userId == chatModel.currentUser?.userId
+    private var renewalPrice: String? {
+        guard let badgeState = badgeModel.badgeState, let subscription = badgeState.subscription else { return nil }
+        return BadgeStore.shared.subscriptionPrice(badgeState.badgeType, planMonths: subscription.planMonths)
+    }
+
+    private var renewalFailure: LocalizedStringKey {
+        guard let issueError = badgeModel.badgeState?.issueError else { return "Your badge could not be renewed." }
+        return "\(issueError.reason.text)"
+    }
+
+    private func badgeAlertBanner(_ title: LocalizedStringKey, _ subtitle: LocalizedStringKey, warning: Bool = false, dismissTitle: String) -> some View {
+        SupportSimpleXBanner(
+            title: title,
+            subtitle: subtitle,
+            warning: warning,
+            onTap: { showBadgesSheet = true },
+            onDismiss: { showBadgeAlertDismissAlert(dismissTitle) }
+        )
     }
 
     private func showBadgeAlertDismissAlert(_ title: String) {
@@ -481,34 +502,36 @@ struct ChatListView: View {
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
                     }
-                    // one slot: a badge the user paid for ending outranks the pitch to get one
-                    if supportEnded, let alert = badgeModel.alert {
-                        SupportSimpleXBanner(
-                            title: "Your badge expired",
-                            subtitle: "Your badge expired on \(alert.dateText).",
-                            onTap: { showBadgesSheet = true },
-                            onDismiss: { showBadgeAlertDismissAlert(NSLocalizedString("Your badge expired", comment: "alert title")) }
-                        )
+                    // one slot: an alert about a badge the user paid for outranks the pitch to get one
+                    if let alert = bannerBadgeAlert {
+                        Group {
+                            switch alert.kind {
+                            case .supportEnded:
+                                badgeAlertBanner("Your badge expired", "Your badge expired on \(alert.dateText).", dismissTitle: NSLocalizedString("Your badge expired", comment: "alert title"))
+                            case .issueFailed:
+                                badgeAlertBanner("Badge renewal failed", renewalFailure, warning: true, dismissTitle: NSLocalizedString("Badge renewal failed", comment: "alert title"))
+                            case .subscriptionEnded:
+                                badgeAlertBanner("Your subscription ended", "Your badge subscription ended on \(alert.dateText).", dismissTitle: NSLocalizedString("Your subscription ended", comment: "alert title"))
+                            case .paymentIssue:
+                                badgeAlertBanner("Badge payment problem", "The store could not charge your payment method.", warning: true, dismissTitle: NSLocalizedString("Badge payment problem", comment: "alert title"))
+                            case .subscriptionCancelled:
+                                badgeAlertBanner("Subscription cancelled", "Your badge stays until \(alert.dateText).", dismissTitle: NSLocalizedString("Subscription cancelled", comment: "alert title"))
+                            case .renewalApproaching:
+                                if let price = renewalPrice {
+                                    badgeAlertBanner("Your badge renews soon", "Renews on \(alert.dateText) for \(price).", dismissTitle: NSLocalizedString("Your badge renews soon", comment: "alert title"))
+                                } else {
+                                    badgeAlertBanner("Your badge renews soon", "Renews on \(alert.dateText).", dismissTitle: NSLocalizedString("Your badge renews soon", comment: "alert title"))
+                                }
+                            case .prepaidEnding, .unknown:
+                                EmptyView()
+                            }
+                        }
                             .padding(.vertical, 3)
                             .scaleEffect(x: 1, y: oneHandUI ? -1 : 1, anchor: .center)
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
                             .zIndex(1)
-                            .onAppear { chatModel.chatListBanner = .badgeExpired }
-                    } else if badgeIssueFailed {
-                        SupportSimpleXBanner(
-                            title: "Badge renewal failed",
-                            subtitle: "Tap for details",
-                            warning: true,
-                            onTap: { showBadgesSheet = true },
-                            onDismiss: { showBadgeAlertDismissAlert(NSLocalizedString("Badge renewal failed", comment: "alert title")) }
-                        )
-                            .padding(.vertical, 3)
-                            .scaleEffect(x: 1, y: oneHandUI ? -1 : 1, anchor: .center)
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
-                            .zIndex(1)
-                            .onAppear { chatModel.chatListBanner = .badgeIssueFailed }
+                            .onAppear { chatModel.chatListBanner = .badgeAlert }
                     // noShownBadge is false until the badge state loads: the pitch must not lock the slot and then
                     // be hidden by a supporter's badge arriving a moment later, leaving the slot empty for the session
                     } else if chatModel.bannerSlotFree(for: .badgePitch) && !supporterBannerShown && noShownBadge() && chatModel.chats.count > 3 {
@@ -775,7 +798,8 @@ struct ChatListSearchBar: View {
                     searchText: $searchText,
                     connectNameCandidate: $connectNameCandidate,
                     searchFocussed: $searchFocussed,
-                    dismiss: false
+                    dismiss: false,
+                    showLocalChats: showLocalChats
                 )
             } else {
                 ScrollView([.horizontal], showsIndicators: false) { TagsView(parentSheet: $parentSheet, searchText: $searchText) }
@@ -820,7 +844,8 @@ struct ChatListSearchBar: View {
                     searchText: $searchText,
                     connectNameCandidate: $connectNameCandidate,
                     searchFocussed: $searchFocussed,
-                    dismiss: false
+                    dismiss: false,
+                    showLocalChats: showLocalChats
                 )
             }
         }
@@ -860,15 +885,14 @@ struct ChatListSearchBar: View {
                             if Task.isCancelled { return }
                             // a bare name can be a contact or a channel: search both and keep every match
                             let targets = candidate.hasPrefix("@") || candidate.hasPrefix("#") ? [candidate] : ["@\(candidate)", "#\(candidate)"]
-                            var ids: [String] = []
+                            var localChats: [ChatInfo] = []
                             for name in targets {
                                 let plan = await apiConnectPlan(connLink: name, resolveMode: .never, inProgress: BoxedValue(false))
                                 if Task.isCancelled { return }
-                                if let id = knownChatId(plan) { ids.append(id) }
+                                localChats += plan?.connectionPlan.localChats ?? []
                             }
-                            searchChatFilteredBySimplexLink = Set(ids)
-                            // drop the row only when every searched type is already known locally
-                            if ids.count == targets.count { connectNameCandidate = nil }
+                            for cInfo in localChats { ChatModel.shared.updateChat(cInfo) }
+                            searchChatFilteredBySimplexLink = Set(localChats.map { $0.id })
                         }
                     } else if t != "" {
                         searchFocussed = true
@@ -925,11 +949,15 @@ struct ChatListSearchBar: View {
             filterKnownGroup: { searchChatFilteredBySimplexLink = [$0.id] }
         )
     }
+
+    private func showLocalChats(_ chats: [ChatInfo]) {
+        searchChatFilteredBySimplexLink.formUnion(chats.map { $0.id })
+    }
 }
 
 // Row shown when the search text is a SimpleX name — in place of the list tags in the chat list, below
 // the search field in the new chat sheet. The @ icon marks a contact name, the tag icon a channel/other
-// name; tapping hides the keyboard, connects online, and clears the field.
+// name; tapping hides the keyboard, connects online, and clears the field when a chat opens or a connection starts.
 struct ConnectByNameRow: View {
     @EnvironmentObject var theme: AppTheme
     var name: String
@@ -937,6 +965,7 @@ struct ConnectByNameRow: View {
     @Binding var connectNameCandidate: String?
     @FocusState.Binding var searchFocussed: Bool
     var dismiss: Bool
+    var showLocalChats: (([ChatInfo]) -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 4) {
@@ -954,7 +983,8 @@ struct ConnectByNameRow: View {
                 name,
                 theme: theme,
                 dismiss: dismiss,
-                cleanup: {
+                showLocalChats: showLocalChats,
+                onOpen: {
                     searchText = ""
                     connectNameCandidate = nil
                 }
@@ -965,7 +995,7 @@ struct ConnectByNameRow: View {
 
 // Default top-level part used to complete a bare name typed in the search field (search field only;
 // the message parser and the wire format are unchanged).
-private let DEFAULT_NAME_TLD = "testing"
+private let DEFAULT_NAME_TLD = "simplex"
 // Shortest name that offers the button, so it is discoverable but does not flash on short prefixes.
 private let MIN_NAME_LENGTH = 5
 
@@ -974,36 +1004,6 @@ private func isNameLabel(_ s: String) -> Bool {
 }
 
 // On-device candidate for connecting by SimpleX name: the string sent to the core to resolve it.
-// The chat id a local (.never) search resolved to — a contact, business, or channel — or nil on a miss.
-// A name-resolved chat may be prepared in the store but not yet listed, so add it so the filter can surface it.
-@MainActor
-func knownChatId(_ result: ConnectionPlanResult?) -> String? {
-    guard let plan = result?.connectionPlan else { return nil }
-    let m = ChatModel.shared
-    switch plan {
-    case let .contactAddress(contactAddressPlan):
-        if case let .known(contact) = contactAddressPlan {
-            if m.getContactChat(contact.contactId) == nil {
-                m.addChat(Chat(chatInfo: .direct(contact: contact), chatItems: []))
-            }
-            return contact.id
-        }
-        return nil
-    case let .groupLink(groupLinkPlan):
-        switch groupLinkPlan {
-        case .known(let groupInfo), .ownLink(let groupInfo):
-            if m.getGroupChat(groupInfo.groupId) == nil {
-                m.addChat(Chat(chatInfo: .group(groupInfo: groupInfo, groupChatScope: nil), chatItems: []))
-            }
-            return groupInfo.id
-        default:
-            return nil
-        }
-    default:
-        return nil
-    }
-}
-
 // Mirrors the domain grammar (nameLabelP/mkDomain in SimplexName.hs): an optional @/# prefix, then
 // dot-separated ASCII labels; a dotless word is completed with the default top-level part. Returns
 // the string to send (keeping @/# so the type is preserved), or nil when the text is not a name.
@@ -1268,17 +1268,19 @@ struct ChatListView_Previews: PreviewProvider {
 
     static var previews: some View {
         let chatModel = ChatModel()
+        var contactRequest = UserContactRequest.sampleData
+        contactRequest.updatedAt = previewDate
         chatModel.updateChats([
             ChatData(
                 chatInfo: ChatInfo.sampleData.direct,
-                chatItems: [ChatItem.getSample(1, .directSnd, .now, "hello")]
+                chatItems: [ChatItem.getSample(1, .directSnd, previewDate, "hello")]
             ),
             ChatData(
                 chatInfo: ChatInfo.sampleData.group,
-                chatItems: [ChatItem.getSample(1, .directSnd, .now, "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.")]
+                chatItems: [ChatItem.getSample(1, .directSnd, previewDate, "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.")]
             ),
             ChatData(
-                chatInfo: ChatInfo.sampleData.contactRequest,
+                chatInfo: .contactRequest(contactRequest: contactRequest),
                 chatItems: []
             )
 
