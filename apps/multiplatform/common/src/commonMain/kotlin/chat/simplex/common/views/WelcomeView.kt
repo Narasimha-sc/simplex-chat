@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.*
-import chat.simplex.common.platform.Text
 import androidx.compose.material.MaterialTheme.colors
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -395,6 +394,7 @@ fun createProfileOnboarding(chatModel: ChatModel, displayName: String, close: ()
     chatModel.localUserCreated.value = true
     // new users don't need the local file encryption indicator (all files are encrypted); existing users keep it on
     chatModel.controller.appPrefs.privacyShowEncryption.set(false)
+    chatModel.controller.appPrefs.privacyContactDeletion.set(ContactDeletion.Notify)
     val onboardingStage = chatModel.controller.appPrefs.onboardingStage
     // No users or no visible users
     if (chatModel.users.none { u -> !u.user.hidden }) {
@@ -436,13 +436,11 @@ fun ProfileNameField(name: MutableState<String>, placeholder: String = "", isVal
       .fillMaxWidth(),
     horizontalAlignment = Alignment.CenterHorizontally
   ) {
-    val field = platformTextFieldStyle(name.value, TextStyle(fontSize = 18.sp, color = colors.onBackground))
     BasicTextField(
       value = name.value,
       onValueChange = { name.value = it },
       modifier = if (focusRequester == null) modifier else modifier.focusRequester(focusRequester),
-      textStyle = field.style,
-      visualTransformation = field.visualTransformation,
+      textStyle = TextStyle(fontSize = 18.sp, color = colors.onBackground),
       singleLine = true,
       cursorBrush = SolidColor(MaterialTheme.colors.secondary),
       decorationBox = @Composable { innerTextField ->

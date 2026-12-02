@@ -6,7 +6,7 @@ import SectionView
 import itemHPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import chat.simplex.common.platform.Text
+import androidx.compose.material.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import dev.icerock.moko.resources.compose.stringResource

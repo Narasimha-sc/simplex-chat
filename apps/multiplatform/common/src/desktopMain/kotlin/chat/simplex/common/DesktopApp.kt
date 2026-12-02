@@ -4,13 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.*
-import chat.simplex.common.platform.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import chat.simplex.common.model.*
@@ -148,7 +148,10 @@ private fun ApplicationScope.AppWindow(closedByError: MutableState<Boolean>) {
     }, title = windowTitle) {
 //      val hardwareAccelerationDisabled = remember { listOf(GraphicsApi.SOFTWARE_FAST, GraphicsApi.SOFTWARE_COMPAT, GraphicsApi.UNKNOWN).contains(window.renderApi) }
       simplexWindowState.window = window
-      AppScreen()
+      val parentUriHandler = LocalUriHandler.current
+      CompositionLocalProvider(LocalUriHandler provides remember { desktopUriHandler(desktopPlatform, thisInstallation(), parentUriHandler, ::runProcess, ::startProcess, ::windowsSchemeHasApp, ::windowsShellOpen) }) {
+        AppScreen()
+      }
       if (simplexWindowState.openDialog.isAwaiting) {
         FileDialogChooser(
           title = "SimpleX",

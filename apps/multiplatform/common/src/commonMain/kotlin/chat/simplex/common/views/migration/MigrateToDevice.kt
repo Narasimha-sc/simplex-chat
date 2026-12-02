@@ -8,7 +8,6 @@ import SectionTextFooter
 import SectionView
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.*
-import chat.simplex.common.platform.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
@@ -524,7 +523,7 @@ private fun ProgressView() {
   DefaultProgressView(null)
 }
 
-private suspend fun MutableState<MigrationToState?>.checkUserLink(link: String): Boolean {
+internal suspend fun MutableState<MigrationToState?>.checkUserLink(link: String): Boolean {
   val trimmed = link.trim()
   return if (strHasSimplexFileLink(trimmed)) {
     val data = MigrationFileLinkData.readFromLink(trimmed)
@@ -730,7 +729,7 @@ private suspend fun MutableState<MigrationToState?>.cleanUpOnBack(chatReceiver: 
 }
 
 private fun strHasSimplexFileLink(text: String): Boolean =
-  text.startsWith("simplex:/file") || text.startsWith("https://simplex.chat/file")
+  text.startsWith("simplex:/file") || text.startsWith("simplex:file") || text.startsWith("https://simplex.chat/file")
 
 private fun fileForTemporaryDatabase(): File =
   File(getMigrationTempFilesDirectory(), generateNewFileName("migration", "db", getMigrationTempFilesDirectory()))

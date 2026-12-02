@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.foundation.text.*
 import androidx.compose.material.*
-import chat.simplex.common.platform.Text
 import androidx.compose.material.TextFieldDefaults.indicatorLine
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -362,15 +361,6 @@ fun PassphraseField(
   val shape = MaterialTheme.shapes.small.copy(bottomEnd = ZeroCornerSize, bottomStart = ZeroCornerSize)
   val interactionSource = remember { MutableInteractionSource() }
   val focusRequester = remember { FocusRequester() }
-  val field = platformTextFieldStyle(
-    state.value.text,
-    TextStyle.Default.copy(
-      color = color,
-      fontWeight = FontWeight.Normal,
-      fontSize = 16.sp
-    ),
-    if (showKey) VisualTransformation.None else PasswordVisualTransformation('*')
-  )
   BasicTextField(
     value = state.value,
     modifier = modifier
@@ -389,14 +379,21 @@ fun PassphraseField(
       valid = isValid(it.text)
     },
     cursorBrush = SolidColor(colors.cursorColor(false).value),
-    visualTransformation = field.visualTransformation,
+    visualTransformation = if (showKey)
+      VisualTransformation.None
+    else
+      PasswordVisualTransformation('*'),
     keyboardOptions = keyboardOptions,
     keyboardActions = KeyboardActions(onDone = {
       keyboard?.hide()
       keyboardActions.onDone?.invoke(this)
     }),
     singleLine = true,
-    textStyle = field.style,
+    textStyle = TextStyle.Default.copy(
+      color = color,
+      fontWeight = FontWeight.Normal,
+      fontSize = 16.sp
+    ),
     interactionSource = interactionSource,
     decorationBox = @Composable { innerTextField ->
       TextFieldDefaults.TextFieldDecorationBox(

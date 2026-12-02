@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.foundation.text.*
 import androidx.compose.material.*
-import chat.simplex.common.platform.Text
-import chat.simplex.common.platform.platformTextFieldStyle
 import androidx.compose.material.TextFieldDefaults.indicatorLine
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -60,11 +58,6 @@ fun DefaultBasicTextField(
   )
   val shape = MaterialTheme.shapes.small.copy(bottomEnd = ZeroCornerSize, bottomStart = ZeroCornerSize)
   val interactionSource = remember { MutableInteractionSource() }
-  val field = platformTextFieldStyle(state.value.text, textStyle.copy(
-    color = color,
-    fontWeight = FontWeight.Normal,
-    fontSize = 16.sp
-  ))
   BasicTextField(
     value = state.value,
     modifier = modifier
@@ -87,14 +80,18 @@ fun DefaultBasicTextField(
       onValueChange(it)
     },
     cursorBrush = SolidColor(colors.cursorColor(false).value),
-    visualTransformation = field.visualTransformation,
+    visualTransformation = VisualTransformation.None,
     keyboardOptions = keyboardOptions,
     keyboardActions = KeyboardActions(onDone = {
       keyboard?.hide()
       keyboardActions.onDone?.invoke(this)
     }),
     singleLine = true,
-    textStyle = field.style,
+    textStyle = textStyle.copy(
+      color = color,
+      fontWeight = FontWeight.Normal,
+      fontSize = 16.sp
+    ),
     interactionSource = interactionSource,
     decorationBox = @Composable { innerTextField ->
       TextFieldDefaults.TextFieldDecorationBox(
@@ -150,18 +147,6 @@ fun DefaultConfigurableTextField(
   val color = MaterialTheme.colors.onBackground
   val shape = MaterialTheme.shapes.small.copy(bottomEnd = ZeroCornerSize, bottomStart = ZeroCornerSize)
   val interactionSource = remember { MutableInteractionSource() }
-  val field = platformTextFieldStyle(
-    state.value.text,
-    TextStyle.Default.copy(
-      color = color,
-      fontWeight = FontWeight.Normal,
-      fontSize = fontSize
-    ),
-    if (showKey || keyboardType != KeyboardType.Password)
-      VisualTransformation.None
-    else
-      VisualTransformation { TransformedText(AnnotatedString(it.text.map { "*" }.joinToString(separator = "")), OffsetMapping.Identity) }
-  )
   BasicTextField(
     value = state.value,
     modifier = modifier
@@ -175,14 +160,21 @@ fun DefaultConfigurableTextField(
       state.value = it
     },
     cursorBrush = SolidColor(colors.cursorColor(false).value),
-    visualTransformation = field.visualTransformation,
+    visualTransformation = if (showKey || keyboardType != KeyboardType.Password)
+      VisualTransformation.None
+    else
+      VisualTransformation { TransformedText(AnnotatedString(it.text.map { "*" }.joinToString(separator = "")), OffsetMapping.Identity) },
     keyboardOptions = keyboardOptions,
     keyboardActions = KeyboardActions(onDone = {
       keyboard?.hide()
       keyboardActions.onDone?.invoke(this)
     }),
     singleLine = true,
-    textStyle = field.style,
+    textStyle = TextStyle.Default.copy(
+      color = color,
+      fontWeight = FontWeight.Normal,
+      fontSize = fontSize
+    ),
     interactionSource = interactionSource,
     decorationBox = @Composable { innerTextField ->
       TextFieldDefaults.TextFieldDecorationBox(

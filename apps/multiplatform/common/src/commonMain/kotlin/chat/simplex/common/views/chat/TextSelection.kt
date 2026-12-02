@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.*
-import chat.simplex.common.platform.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -43,6 +42,7 @@ import chat.simplex.common.views.helpers.generalGetString
 import chat.simplex.res.*
 import dev.icerock.moko.resources.compose.painterResource
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.filter
 
 val SelectionHighlightColor = Color(0x4D0066FF)
 
@@ -333,6 +333,14 @@ fun BoxScope.SelectionHandler(
                     if (idx != null) manager.updateFocusIndex(idx)
                 }
             }
+    }
+
+    LaunchedEffect(manager, linkMode) {
+        snapshotFlow {
+            if (manager.selectionState == SelectionState.Selected) manager.getSelectedCopiedText(mergedItems.value.items, revealedItems.value, linkMode) else ""
+        }
+            .filter { it.isNotEmpty() }
+            .collect { copyToPrimarySelection(it) }
     }
 
     manager.listState = listState

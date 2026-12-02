@@ -21,7 +21,7 @@ Source: `common/src/commonMain/kotlin/chat/simplex/common/views/chatlist/ChatLis
 
 ## Executive Summary
 
-The Chat List is the landing screen of SimpleX Chat, rendering all conversations for the active user. Built around `ChatListView` (line 180 in `ChatListView.kt`), it provides a searchable, filterable `LazyColumn` of chat previews with a toolbar, tag-based filtering, and a user-switching side panel. The view adapts between one-hand UI mode (toolbar at bottom, reversed list) and standard mode (toolbar at top). Search also accepts SimpleX links for direct connection.
+The Chat List is the landing screen of SimpleX Chat, rendering all conversations for the active user. Built around `ChatListView` (line 179 in `ChatListView.kt`), it provides a searchable, filterable `LazyColumn` of chat previews with a toolbar, tag-based filtering, and a user-switching side panel. The view adapts between one-hand UI mode (toolbar at bottom, reversed list) and standard mode (toolbar at top). Search also accepts SimpleX links for direct connection.
 
 ---
 
@@ -54,7 +54,7 @@ ChatListView
 
 ## 2. ChatListView Composable
 
-**Location:** [`ChatListView.kt#L180`](../../common/src/commonMain/kotlin/chat/simplex/common/views/chatlist/ChatListView.kt#L180)
+**Location:** [`ChatListView.kt#L179`](../../common/src/commonMain/kotlin/chat/simplex/common/views/chatlist/ChatListView.kt#L179)
 
 ```kotlin
 fun ChatListView(
@@ -159,7 +159,7 @@ The `filteredChats` function (line ~1474) applies filters in this order:
 
 ## 5. Chat Preview
 
-**Location:** [`ChatPreviewView.kt#L42`](../../common/src/commonMain/kotlin/chat/simplex/common/views/chatlist/ChatPreviewView.kt#L42)
+**Location:** [`ChatPreviewView.kt#L41`](../../common/src/commonMain/kotlin/chat/simplex/common/views/chatlist/ChatPreviewView.kt#L41)
 
 ```kotlin
 fun ChatPreviewView(
@@ -202,18 +202,20 @@ When `chatModelDraftChatId` matches the chat ID, the preview shows a draft indic
 
 ## 6. ChatListNavLinkView
 
-**Location:** [`ChatListNavLinkView.kt#L38`](../../common/src/commonMain/kotlin/chat/simplex/common/views/chatlist/ChatListNavLinkView.kt#L38)
+**Location:** [`ChatListNavLinkView.kt#L37`](../../common/src/commonMain/kotlin/chat/simplex/common/views/chatlist/ChatListNavLinkView.kt#L37)
 
 Routes each chat to the appropriate click action and context menu based on `chat.chatInfo`:
 
 | ChatInfo Type | Click Action | Context Menu |
 |---|---|---|
-| `ChatInfo.Direct` | `directChatAction` (opens chat) | `ContactMenuItems`: mark read/unread, mute, favorite, tag, clear, delete |
-| `ChatInfo.Group` | `groupChatAction` (opens chat or joins) | `GroupMenuItems`: mark read/unread, mute, favorite, tag, clear, leave, delete |
+| `ChatInfo.Direct` | `directChatAction` (opens chat) | `ContactMenuItems`: mark read/unread, mute, tag, clear, archive (`ArchiveContactAction`, when `!contact.chatDeleted`), delete, delete and block (`DeleteAndBanAction`, when `contact.canDeleteAndBan`) |
+| `ChatInfo.Group` | `groupChatAction` (opens chat or joins) | `GroupMenuItems`: mark read/unread, mute, tag, clear, leave, delete, delete and block (`DeleteAndBanAction`, when `groupInfo.isCustomerChatOwner`, the active owner of the business side: `deleteAndBanCustomer` loads the members with `apiListMembers` and shows `deleteAndBanCustomerDialog` when `canDeleteAndBanCustomer`, otherwise "Can't block") |
 | `ChatInfo.Local` | `noteFolderChatAction` (opens notes) | `NoteFolderMenuItems`: mark read, clear, delete |
 | `ChatInfo.ContactRequest` | `contactRequestAlertDialog` (accept/reject) | `ContactRequestMenuItems`: reject |
 | `ChatInfo.ContactConnection` | Sets `chatModel.chatId` (opens connection info) | `ContactConnectionMenuItems`: delete |
 | `ChatInfo.InvalidJSON` | Sets `chatModel.chatId` | No menu |
+
+The tag item (`TagListAction`, "Add to list" or "Change list") always opens `TagListView` for the chat, also when no lists exist; a favorite is set there.
 
 ### Selection Highlight
 
@@ -225,7 +227,7 @@ On desktop, the currently selected chat (`chatModel.chatId.value == chat.id`) re
 
 ### TagsView
 
-**Location:** [`ChatListView.kt#L1215`](../../common/src/commonMain/kotlin/chat/simplex/common/views/chatlist/ChatListView.kt#L1215)
+**Location:** [`ChatListView.kt#L1214`](../../common/src/commonMain/kotlin/chat/simplex/common/views/chatlist/ChatListView.kt#L1214)
 
 Renders a horizontally scrollable row of tag chips (via `TagsRow`, which is a platform-specific `expect` composable).
 
@@ -253,6 +255,7 @@ Full-screen tag management view opened from the "+" button or long-press menu.
 fun TagListView(rhId: Long?, chat: Chat? = null, close: () -> Unit, reorderMode: Boolean)
 ```
 
+- With `chat` set, the first item is the Favorites row: "Favorites" with `ic_star_filled` when the chat is a favorite and `ic_star` otherwise, then a divider; a tap calls `toggleChatFavorite` and closes the view.
 - Displays all user tags in a `LazyColumnWithScrollBar`.
 - Supports drag-and-drop reordering via `rememberDragDropState` (calls `apiReorderChatTags`).
 - Each tag row shows emoji/icon, name, chat count, and a checkbox if opened for a specific chat (to assign/unassign tags).
@@ -264,7 +267,7 @@ fun TagListView(rhId: Long?, chat: Chat? = null, close: () -> Unit, reorderMode:
 
 ## 8. UserPicker
 
-**Location:** [`UserPicker.kt#L47`](../../common/src/commonMain/kotlin/chat/simplex/common/views/chatlist/UserPicker.kt#L47)
+**Location:** [`UserPicker.kt#L46`](../../common/src/commonMain/kotlin/chat/simplex/common/views/chatlist/UserPicker.kt#L46)
 
 ```kotlin
 fun UserPicker(
@@ -324,7 +327,7 @@ Uses `AnimatedViewState` (`GONE`, `VISIBLE`, `HIDING`) with a `MutableStateFlow`
 
 ## 10. Crowdfunding Banner
 
-**Location:** [`GetStakeBanner.kt#L32`](../../common/src/commonMain/kotlin/chat/simplex/common/views/chatlist/GetStakeBanner.kt#L32)
+**Location:** [`GetStakeBanner.kt#L31`](../../common/src/commonMain/kotlin/chat/simplex/common/views/chatlist/GetStakeBanner.kt#L31)
 
 ```kotlin
 fun GetStakeBanner(showDismiss: Boolean, onTap: () -> Unit, onDismiss: () -> Unit)

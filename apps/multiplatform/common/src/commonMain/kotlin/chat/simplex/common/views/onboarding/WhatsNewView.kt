@@ -8,7 +8,6 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.*
-import chat.simplex.common.platform.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,7 +84,7 @@ fun ModalData.WhatsNewView(updatedConditions: Boolean = false, viaSettings: Bool
   }
 
   @Composable
-  fun featureDescription(icon: ImageResource?, titleId: StringResource, descrId: StringResource?, link: String?, learnMoreLink: String?, subfeatures: List<Pair<ImageResource, StringResource>>) {
+  fun featureDescription(icon: ImageResource?, titleId: StringResource, descrId: StringResource?, link: String?, learnMoreLink: String?, learnMoreLine: StringResource?, subfeatures: List<Pair<ImageResource, StringResource>>) {
     @Composable
     fun linkButton(link: String) {
       val uriHandler = LocalUriHandler.current
@@ -121,10 +120,10 @@ fun ModalData.WhatsNewView(updatedConditions: Boolean = false, viaSettings: Bool
           buildAnnotatedString {
             append(generalGetString(descrId))
             if (learnMoreLink != null) {
-              append(" ")
+              append(if (learnMoreLine == null) " " else "\n")
               withLink(LinkAnnotation.Url(learnMoreLink) { uriHandler.openExternalLink(learnMoreLink) }) {
                 withStyle(SpanStyle(color = MaterialTheme.colors.primary)) {
-                  append(generalGetString(MR.strings.whats_new_learn_more))
+                  append(generalGetString(learnMoreLine ?: MR.strings.whats_new_learn_more))
                 }
               }
             }
@@ -201,7 +200,7 @@ fun ModalData.WhatsNewView(updatedConditions: Boolean = false, viaSettings: Bool
         when (feature) {
           is VersionFeature.FeatureDescription -> {
             if (feature.show) {
-              featureDescription(feature.icon, feature.titleId, feature.descrId, feature.link, feature.learnMoreLink, feature.subfeatures)
+              featureDescription(feature.icon, feature.titleId, feature.descrId, feature.link, feature.learnMoreLink, feature.learnMoreLine, feature.subfeatures)
             }
           }
           is VersionFeature.FeatureView -> {
@@ -293,6 +292,7 @@ private sealed class VersionFeature {
     var subfeatures: List<Pair<ImageResource, StringResource>> = listOf(),
     val link: String? = null,
     val learnMoreLink: String? = null,
+    val learnMoreLine: StringResource? = null,
     val show: Boolean = true
   ): VersionFeature()
 
@@ -993,14 +993,15 @@ private val versionDescriptions: List<VersionDescription> = listOf(
     )
   ),
   VersionDescription(
-    version = "v7.1.4",
+    version = "v7.1.5",
     post = null,
     features = listOf(
       VersionFeature.FeatureDescription(
         icon = MR.images.ic_verified_user,
         titleId = MR.strings.v7_1_4_security_audit,
         descrId = MR.strings.v7_1_4_security_audit_descr,
-        learnMoreLink = "https://simplex.chat/blog/20261121-simplex-chat-security-audit-trail-of-bits-security-process.html"
+        learnMoreLink = "https://simplex.chat/blog/20261121-simplex-chat-security-audit-trail-of-bits-security-process.html",
+        learnMoreLine = MR.strings.v7_1_4_security_audit_link
       ),
       VersionFeature.FeatureView(
         icon = null,

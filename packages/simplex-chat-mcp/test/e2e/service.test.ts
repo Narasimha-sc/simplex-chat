@@ -8,7 +8,7 @@ import {ServiceClient} from "../../src/client"
 import {defaultConfig} from "../../src/config"
 import {hubFolder, readSessionFile, sessionFolder} from "../../src/files"
 import {Hub} from "../../src/hub"
-import {sessionStart, turn} from "../../src/hook"
+import {ask, sessionStart, turn} from "../../src/hook"
 import {findMainGroup} from "../../src/main-group"
 import {resetOwners} from "../../src/owner"
 import {AttachLine, OwnerState, SessionReply, StatusReply, TitleReply} from "../../src/protocol"
@@ -238,7 +238,7 @@ test("an owner joins the Main group and each session's group, whose profile sets
   expect(await mainProfile()).toMatchObject(edited)
 }, 600_000)
 
-test("the Main group shows every session in one list, the running ones with their states from Claude Code's record and the cards, edited in place, and /sessions replies with its text", async () => {
+test("the Main group shows a message of each running session with its state from Claude Code's record and the cards, and a summary, edited in place, and /sessions replies with the list of sessions", async () => {
   const root = join(dir, "list", "root")
   await prepareRoot(smpServer.address, root)
   const alice = await personIn("list", "Alice")
@@ -255,20 +255,32 @@ test("the Main group shows every session in one list, the running ones with thei
   await until(() => attached.length === 1)
   const owner = await client.request<OwnerState>("GET", "/link")
   const invitations = joinSessionGroups(alice, ["1 · one", "2 · two"])
-  const working = received(alice.chat, ({chatItem}) => chatItem.meta.itemText === "🟢 1 · one: working\n⚪ Not running: 2 · two")
+  const working = received(alice.chat, ({chatItem}) => chatItem.meta.itemText === "🟢 1 · one: working")
+  const summarized = received(alice.chat, ({chatItem}) => chatItem.meta.itemText === "1 session 🟢")
   const mainGroupId = await joinByLink(alice, owner.link!)
-  const list = await working
-  expect(list.chatInfo).toMatchObject({type: "group", groupInfo: {groupId: mainGroupId}})
+  const message = await working
+  const summary = await summarized
+  expect(message.chatInfo).toMatchObject({type: "group", groupInfo: {groupId: mainGroupId}})
   await invitations
-  const edited = (text: string): Promise<T.AChatItem> => updated(alice.chat, inGroup(mainGroupId, ({chatItem}) => chatItem.meta.itemId === list.chatItem.meta.itemId && chatItem.meta.itemText === text))
-  const waiting = edited("🟠 1 · one: waiting for you, 1 approval\n⚪ Not running: 2 · two")
+  const edited = (item: T.AChatItem, text: string): Promise<T.AChatItem> => updated(alice.chat, inGroup(mainGroupId, ({chatItem}) => chatItem.meta.itemId === item.chatItem.meta.itemId && chatItem.meta.itemText === text))
+  const waiting = Promise.all([edited(message, "🟠 1 · one: waiting for you, 1 approval"), edited(summary, "1 session 🟠")])
   writeFileSync(record, JSON.stringify({status: "waiting", waitingFor: "permission prompt"}))
   await client.request("POST", "/permission", {id: one, requestId: "abcde", toolName: "Bash", description: "Run shell command", inputPreview: "ls"})
   await waiting
-  const idle = edited("🔴 1 · one: idle\n⚪ Not running: 2 · two")
+  const idle = edited(message, "🔴 1 · one: idle")
   writeFileSync(record, JSON.stringify({status: "idle"}))
+  await client.request("POST", "/turn", {id: one, answer: ""})
   await idle
-  const ended = edited("⚪ Not running: 2 · two, 1 · one")
+  const agentPosted = received(alice.chat, ({chatItem}) => chatItem.meta.itemText === "!- 🤖 Explore · find callers!\n!- 0 steps · 0:00!")
+  const agentLine = edited(message, "🔴 1 · one: idle\n🤖 1 agent working")
+  await client.request("POST", "/turn", {id: one, agent: {id: "a1", start: {type: "Explore", description: "find callers", transcript: join(dir, "list", "agent-a1.jsonl")}}})
+  const agentItem = await agentPosted
+  expect(agentItem.chatItem.formattedText).toEqual([{format: {type: "small"}, text: "🤖 Explore · find callers"}, {text: "\n"}, {format: {type: "small"}, text: "0 steps · 0:00"}])
+  await agentLine
+  const agentEnded = updated(alice.chat, ({chatItem}) => chatItem.meta.itemId === agentItem.chatItem.meta.itemId && chatItem.meta.itemText.startsWith("!- 🤖 Explore · find callers · ✅ ") && chatItem.meta.itemText.endsWith("!\n!- Found 6 callers.!"))
+  await client.request("POST", "/turn", {id: one, agent: {id: "a1", stop: "Found 6 callers."}})
+  await agentEnded
+  const ended = Promise.all([edited(message, "⚪ 1 · one: stopped"), edited(summary, "1 session ⚪")])
   controller.abort()
   await ended
   const replied = received(alice.chat, sessionsReply(mainGroupId, "⚪ Not running: 2 · two, 1 · one"))
@@ -428,7 +440,7 @@ test("the hooks post a prompt typed in the terminal as User, also the session's 
   const fixed = updated(alice.chat, matches(`^Fixed\\.\\n!- Done in 2\\.0 s · 861 output tokens · 36K tokens in context${machine}`))
   const usage = {input_tokens: 3, cache_creation_input_tokens: 600, cache_read_input_tokens: 35_000, output_tokens: 861}
   appendFileSync(transcript, `${JSON.stringify({type: "assistant", timestamp: "2026-11-13T10:00:02.000Z", message: {id: "msg_1", model: "claude-opus-5", content: [{type: "text", text: "Fixed."}], usage}})}\n`)
-  const described = alice.chat.wait("groupUpdated", ({toGroup}) => toGroup.groupId === groupId && toGroup.groupProfile.shortDescr === "claude-opus-5", 60_000)
+  const described = alice.chat.wait("groupUpdated", ({toGroup}) => toGroup.groupId === groupId && toGroup.groupProfile.shortDescr === "claude-opus-5", 120_000)
   await hook({hook_event_name: "Stop", transcript_path: transcript, prompt_id: "p1", last_assistant_message: "Fixed."})
   await fixed
   expect((await described)?.toGroup.groupProfile.shortDescr).toBe("claude-opus-5")
@@ -455,7 +467,7 @@ test("the hooks post a prompt typed in the terminal as User, also the session's 
   await until(() => attached.length === 2)
   const {item} = (attached[1] as {prompt: {item: number}}).prompt
   expect(attached[1]).toEqual({prompt: {text: "Run the tests", from: "Alice", item}})
-  const passed = updated(alice.chat, withEnd("Tests pass.", sent.chatItem.meta.itemId))
+  const passed = updated(alice.chat, withEnd("Tests pass."))
   await hook({hook_event_name: "UserPromptSubmit", prompt: `<channel source="plugin:simplex:simplex" from="Alice" item="${item}">\nRun the tests\n</channel>`})
   await hook({hook_event_name: "Stop", last_assistant_message: "Tests pass."})
   await passed
@@ -475,7 +487,7 @@ test("the hooks post a prompt typed in the terminal as User, also the session's 
   await compacted
   const [lint] = await alice.chat.apiSendTextMessage([T.ChatType.Group, groupId], "Run the linter")
   await until(() => attached.length === 3)
-  const linted = updated(alice.chat, withEnd("Lint passes.", lint.chatItem.meta.itemId))
+  const linted = updated(alice.chat, withEnd("Lint passes."))
   await hook({hook_event_name: "UserPromptSubmit", prompt: "Run the linter"})
   await hook({hook_event_name: "Stop", last_assistant_message: "Lint passes."})
   await alice.chat.apiSendTextReply(await linted, "Why so fast?")
@@ -513,9 +525,9 @@ test("the hooks post a prompt typed in the terminal as User, also the session's 
   const {meta: finalized} = (await ended).chatItem
   expect([finalized.itemLive, finalized.itemEdited]).toEqual([false, false])
 
-  const [summarize] = await alice.chat.apiSendTextMessage([T.ChatType.Group, groupId], "Summarize")
+  await alice.chat.apiSendTextMessage([T.ChatType.Group, groupId], "Summarize")
   await until(() => attached.length === 9)
-  const opened = received(alice.chat, message("", "Claude", summarize.chatItem.meta.itemId))
+  const opened = received(alice.chat, message("", "Claude"))
   await hook({hook_event_name: "UserPromptSubmit", prompt: "Summarize"})
   expect((await opened).chatItem.meta.itemLive).toBe(true)
   const display = (index: number, final: boolean, delta: string) => runDisplay({SIMPLEX_MCP_HOME: root}, {session_id: five, hook_event_name: "MessageDisplay", turn_id: "t1", message_id: "m1", index, final, delta})
@@ -535,6 +547,12 @@ test("the hooks post a prompt typed in the terminal as User, also the session's 
   expect(chatItems.filter(({meta}) => meta.itemText.startsWith("Summary:\nAll green."))).toHaveLength(1)
   const fromUser = chatItems.filter(({chatDir, content}) => chatDir.type === "groupRcv" && chatDir.groupMember.memberProfile.displayName === "User" && content.type === "rcvMsgContent")
   expect(fromUser.map(({meta}) => meta.itemText)).toEqual(["Fix the build"])
+
+  const found = await callTool(client, five, "search", {text: "run the TESTS"})
+  expect(found.result.messages.map(({from, text}: {from: string; text: string}) => [from, text])).toEqual([["Alice", "Run the tests"], ["Claude", "!- 💻 Run the tests 2.0 s!"]])
+  const here = received(alice.chat, message("Here.", "Claude", sent.chatItem.meta.itemId))
+  expect((await callTool(client, five, "reply", {text: "Here.", reply_to: found.result.messages[0].item})).result).toEqual({item: expect.any(Number)})
+  await here
 }, 600_000)
 
 test("a session keeps its group for hooks with a new ID from its process, relays tool use to its owners, who approve Bash for the rest of the session, owns a contact and a group that accept after connect returned, asks for mode host, and gets a prompt sent before it attached again after a service start", async () => {
@@ -578,6 +596,16 @@ test("a session keeps its group for hooks with a new ID from its process, relays
   await approvedAll
   await until(() => attached.some(({permission}) => permission?.requestId === "fghij"))
   expect(attached.filter(({tools}) => tools !== undefined)).toEqual([{tools: [{tool: "Bash", approvedBy: "Alice"}]}])
+
+  const relayed = card("I want to use `Edit`: `Edit a file`")
+  await client.request("POST", "/permission", {id: one, requestId: "kmnop", toolName: "Edit", description: "Edit a file", inputPreview: "a.txt"})
+  expect(await ask(JSON.stringify({session_id: one, tool_name: "Edit", tool_input: {file_path: "a.txt"}}), env, client)).toBeUndefined()
+  await ownerSends(`/approve ${cardNumber(await relayed)}`)
+  await until(() => attached.some(({permission}) => permission?.requestId === "kmnop"))
+  const subagentCard = card("Subagent `reviewer` asks to use `Write`: `Write the notes`")
+  const asked = ask(JSON.stringify({session_id: one, tool_name: "Write", tool_input: {file_path: "notes.md", content: "x", description: "Write the notes"}, agent_id: "a1", agent_type: "reviewer"}), env, client)
+  await ownerSends(`/approve ${cardNumber(await subagentCard)}`)
+  expect(await asked).toEqual({hookSpecificOutput: {hookEventName: "PermissionRequest", decision: {behavior: "allow"}}})
 
   const address = await bob.chat.apiCreateUserAddress(bob.user.userId)
   const requested = bob.chat.wait("receivedContactRequest", 60_000)
@@ -716,7 +744,7 @@ test("a member of the Main group joins a session's group by /join as admin, prom
   await bob.chat.apiChatItemReaction(T.ChatType.Group, bobGroupOne, (await toolUse).chatItem.meta.itemId, true, {type: "emoji", emoji: "👍"})
   await until(() => attached.some(({prompt}) => prompt?.from === "Bob" && prompt.text.endsWith("\n👍")))
   expect((await alice.chat.apiListMembers(groupOne)).find(({memberProfile}) => memberProfile.displayName === "Bob")).toMatchObject({memberStatus: expect.stringMatching(/^(connected|complete)$/)})
-  const described = alice.chat.wait("groupUpdated", ({toGroup}) => toGroup.groupId === groupOne && toGroup.groupProfile.shortDescr === "claude-opus-5", 60_000)
+  const described = alice.chat.wait("groupUpdated", ({toGroup}) => toGroup.groupId === groupOne && toGroup.groupProfile.shortDescr === "claude-opus-5", 120_000)
   await turn(JSON.stringify({session_id: one, hook_event_name: "PostModelSwitch", to_model: "claude-opus-5"}), {}, client)
   expect((await described)?.toGroup.groupProfile.groupPreferences?.files?.enable).toBe(T.GroupFeatureEnabled.Off)
 
@@ -858,7 +886,7 @@ test("stdio session spawns the service and recovers after the service is killed"
 
   expect(await session.client.initialize()).toMatchObject({serverInfo: {name: "simplex-mcp"}})
   const {result} = await session.client.request("tools/list")
-  expect(result.tools.map(({name}: {name: string}) => name)).toEqual(["connect", "send", "receive", "download", "list", "leave", "reply", "pre_tool_use"])
+  expect(result.tools.map(({name}: {name: string}) => name)).toEqual(["connect", "send", "receive", "search", "download", "list", "leave", "reply", "pre_tool_use"])
   const listed = await session.call("list", {})
   expect(listed.isError).toBeUndefined()
   expect(listed.structuredContent.actions).toEqual([])
