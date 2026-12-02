@@ -16,6 +16,13 @@ export interface AChatItem {
   chatInfo: ChatInfo
   chatItem: ChatItem
 }
+// Updated message, with the message before the update.
+
+export interface AChatItemUpdate {
+  chatInfo: ChatInfo
+  chatItem: ChatItem
+  prevChatItem: ChatItem
+}
 
 export interface AddRelayResult {
   relay: UserChatRelay
@@ -297,7 +304,7 @@ export namespace BadgeRedeemError {
 
   export interface ServiceError extends Interface {
     type: "serviceError"
-    serviceError: BadgeServiceErrorCode
+    serviceError: StoreServiceErrorCode
   }
 
   export interface InvalidResponse extends Interface {
@@ -312,29 +319,6 @@ export namespace BadgeRedeemError {
   export interface CredentialNotVerified extends Interface {
     type: "credentialNotVerified"
   }
-}
-
-export enum BadgeServiceErrorCode {
-  Bad_request = "bad_request",
-  Unsupported_version = "unsupported_version",
-  Unknown_purchase_key = "unknown_purchase_key",
-  Unknown_offer_id = "unknown_offer_id",
-  Offer_disabled = "offer_disabled",
-  Offer_mismatch = "offer_mismatch",
-  Product_unavailable = "product_unavailable",
-  Payment_not_entitled = "payment_not_entitled",
-  Payment_pending = "payment_pending",
-  Provider_unavailable = "provider_unavailable",
-  Provider_not_configured = "provider_not_configured",
-  Rate_limited = "rate_limited",
-  Code_invalid = "code_invalid",
-  Code_used = "code_used",
-  Code_expired = "code_expired",
-  Receipt_invalid = "receipt_invalid",
-  Receipt_used = "receipt_used",
-  Transfer_limited = "transfer_limited",
-  Test_purchase = "test_purchase",
-  Internal = "internal",
 }
 
 export enum BadgeStatus {
@@ -1203,6 +1187,41 @@ export interface CITimed {
   deleteAt?: string // ISO-8601 timestamp
 }
 
+export type ChainAddress = 
+  | ChainAddress.Symbol
+  | ChainAddress.Ticker
+  | ChainAddress.UnknownChain
+  | ChainAddress.UnknownToken
+
+export namespace ChainAddress {
+  export type Tag = "symbol" | "ticker" | "unknownChain" | "unknownToken"
+
+  interface Interface {
+    type: Tag
+  }
+
+  export interface Symbol extends Interface {
+    type: "symbol"
+    symbol: string
+  }
+
+  export interface Ticker extends Interface {
+    type: "ticker"
+    ticker: string
+    chainName?: string
+  }
+
+  export interface UnknownChain extends Interface {
+    type: "unknownChain"
+    chainId: number // int64
+  }
+
+  export interface UnknownToken extends Interface {
+    type: "unknownToken"
+    tokenChain: TokenChain
+  }
+}
+
 export type ChatBotCommand = ChatBotCommand.Command | ChatBotCommand.Menu
 
 export namespace ChatBotCommand {
@@ -1226,10 +1245,14 @@ export namespace ChatBotCommand {
   }
 }
 
-export type ChatDeleteMode = ChatDeleteMode.Full | ChatDeleteMode.Entity | ChatDeleteMode.Messages
+export type ChatDeleteMode = 
+  | ChatDeleteMode.Full
+  | ChatDeleteMode.Entity
+  | ChatDeleteMode.Messages
+  | ChatDeleteMode.Archive
 
 export namespace ChatDeleteMode {
-  export type Tag = "full" | "entity" | "messages"
+  export type Tag = "full" | "entity" | "messages" | "archive"
 
   interface Interface {
     type: Tag
@@ -1249,8 +1272,12 @@ export namespace ChatDeleteMode {
     type: "messages"
   }
 
+  export interface Archive extends Interface {
+    type: "archive"
+  }
+
   export function cmdString(self: ChatDeleteMode): string {
-    return self.type + (self.type == 'messages' ? '' : (!self.notify ? ' notify=off' : ''))
+    return self.type + (self.type == 'messages' ? '' : self.type == 'archive' ? '' : (!self.notify ? ' notify=off' : ''))
   }
 }
 
@@ -1306,6 +1333,7 @@ export type ChatErrorType =
   | ChatErrorType.NotResolvedLocally
   | ChatErrorType.UnsupportedConnReq
   | ChatErrorType.ConnReqMessageProhibited
+  | ChatErrorType.LinkNotice
   | ChatErrorType.ContactNotReady
   | ChatErrorType.ContactNotActive
   | ChatErrorType.ContactDisabled
@@ -1386,6 +1414,7 @@ export namespace ChatErrorType {
     | "notResolvedLocally"
     | "unsupportedConnReq"
     | "connReqMessageProhibited"
+    | "linkNotice"
     | "contactNotReady"
     | "contactNotActive"
     | "contactDisabled"
@@ -1555,6 +1584,11 @@ export namespace ChatErrorType {
 
   export interface ConnReqMessageProhibited extends Interface {
     type: "connReqMessageProhibited"
+  }
+
+  export interface LinkNotice extends Interface {
+    type: "linkNotice"
+    expiresAt?: string // ISO-8601 timestamp
   }
 
   export interface ContactNotReady extends Interface {
@@ -1887,6 +1921,22 @@ export interface ChatItemDeletion {
   toChatItem?: AChatItem
 }
 
+export interface ChatItemInfo {
+  itemVersions: ChatItemVersion[]
+  memberDeliveryStatuses?: MemberDeliveryStatus[]
+  forwardedFromChatItem?: AChatItem
+  fileXftpServers: string[]
+}
+
+export interface ChatItemVersion {
+  chatItemVersionId: number // int64
+  msgContent: MsgContent
+  formattedText?: FormattedText[]
+  markdownBlocks?: MarkdownBlock[]
+  itemVersionTs: string // ISO-8601 timestamp
+  createdAt: string // ISO-8601 timestamp
+}
+
 export enum ChatLayout {
   Classic = "classic",
   Terminal = "terminal",
@@ -1910,6 +1960,53 @@ export namespace ChatListQuery {
   export interface Search extends Interface {
     type: "search"
     search: string
+  }
+}
+
+export type ChatPagination = 
+  | ChatPagination.Last
+  | ChatPagination.After
+  | ChatPagination.Before
+  | ChatPagination.Around
+  | ChatPagination.Initial
+
+export namespace ChatPagination {
+  export type Tag = "last" | "after" | "before" | "around" | "initial"
+
+  interface Interface {
+    type: Tag
+  }
+
+  export interface Last extends Interface {
+    type: "last"
+    count: number // int
+  }
+
+  export interface After extends Interface {
+    type: "after"
+    chatItemId: number // int64
+    count: number // int
+  }
+
+  export interface Before extends Interface {
+    type: "before"
+    chatItemId: number // int64
+    count: number // int
+  }
+
+  export interface Around extends Interface {
+    type: "around"
+    chatItemId: number // int64
+    count: number // int
+  }
+
+  export interface Initial extends Interface {
+    type: "initial"
+    count: number // int
+  }
+
+  export function cmdString(self: ChatPagination): string {
+    return self.type == 'last' ? 'count=' + self.count : self.type == 'after' ? 'after=' + self.chatItemId + ' count=' + self.count : self.type == 'before' ? 'before=' + self.chatItemId + ' count=' + self.count : self.type == 'around' ? 'around=' + self.chatItemId + ' count=' + self.count : 'initial=' + self.count
   }
 }
 
@@ -2074,6 +2171,27 @@ export interface ComposedMessage {
   quotedItemId?: number // int64
   msgContent: MsgContent
   mentions: {[key: string]: number} // string : int64
+}
+
+export type ConditionsAcceptance = ConditionsAcceptance.Accepted | ConditionsAcceptance.Required
+
+export namespace ConditionsAcceptance {
+  export type Tag = "accepted" | "required"
+
+  interface Interface {
+    type: Tag
+  }
+
+  export interface Accepted extends Interface {
+    type: "accepted"
+    acceptedAt?: string // ISO-8601 timestamp
+    autoAccepted: boolean
+  }
+
+  export interface Required extends Interface {
+    type: "required"
+    deadline?: string // ISO-8601 timestamp
+  }
 }
 
 export type ConnStatus = 
@@ -2267,17 +2385,28 @@ export namespace ConnectionPlan {
   export interface ContactAddress extends Interface {
     type: "contactAddress"
     contactAddressPlan: ContactAddressPlan
+    nameChange?: NameChange
   }
 
   export interface GroupLink extends Interface {
     type: "groupLink"
     groupLinkPlan: GroupLinkPlan
+    nameChange?: NameChange
   }
 
   export interface Error extends Interface {
     type: "error"
     chatError: ChatError
   }
+}
+
+export interface ConnectionStats {
+  connAgentVersion: number // int
+  rcvQueuesInfo: RcvQueueInfo[]
+  sndQueuesInfo: SndQueueInfo[]
+  ratchetSyncState: RatchetSyncState
+  ratchetSyncSupported: boolean
+  subStatus?: SubscriptionStatus
 }
 
 export interface Contact {
@@ -2314,6 +2443,7 @@ export type ContactAddressPlan =
   | ContactAddressPlan.ConnectingProhibit
   | ContactAddressPlan.Known
   | ContactAddressPlan.ContactViaAddress
+  | ContactAddressPlan.LinkNotice
 
 export namespace ContactAddressPlan {
   export type Tag = 
@@ -2323,6 +2453,7 @@ export namespace ContactAddressPlan {
     | "connectingProhibit"
     | "known"
     | "contactViaAddress"
+    | "linkNotice"
 
   interface Interface {
     type: Tag
@@ -2355,6 +2486,12 @@ export namespace ContactAddressPlan {
   export interface ContactViaAddress extends Interface {
     type: "contactViaAddress"
     contact: Contact
+  }
+
+  export interface LinkNotice extends Interface {
+    type: "linkNotice"
+    expiresAt?: string // ISO-8601 timestamp
+    contactSLinkData_?: ContactShortLinkData
   }
 }
 
@@ -2436,6 +2573,12 @@ export interface CtrlAppInfo {
   appVersionRange: AppVersionRange
   deviceName: string
   compression: boolean
+}
+
+export enum DomainVerification {
+  Failed = "failed",
+  Verified = "verified",
+  Moved = "moved",
 }
 
 export interface DroppedMsg {
@@ -2706,6 +2849,7 @@ export type Format =
   | Format.HyperLink
   | Format.SimplexLink
   | Format.SimplexName
+  | Format.ChainAddressLink
   | Format.Command
   | Format.Mention
   | Format.Email
@@ -2726,6 +2870,7 @@ export namespace Format {
     | "hyperLink"
     | "simplexLink"
     | "simplexName"
+    | "chainAddressLink"
     | "command"
     | "mention"
     | "email"
@@ -2788,6 +2933,15 @@ export namespace Format {
   export interface SimplexName extends Interface {
     type: "simplexName"
     nameInfo: SimplexNameInfo
+  }
+
+  export interface ChainAddressLink extends Interface {
+    type: "chainAddressLink"
+    showText?: string
+    chainAddress: ChainAddress
+    shortAddress: string
+    amount?: string
+    walletUri: string
   }
 
   export interface Command extends Interface {
@@ -2943,7 +3097,7 @@ export interface GroupInfo {
   rosterVersion?: number // int64
   membersRequireAttention: number // int
   viaGroupLinkUri?: string
-  groupDomainVerified?: boolean
+  groupDomainVerified?: DomainVerification
 }
 
 export interface GroupLink {
@@ -2968,6 +3122,7 @@ export type GroupLinkPlan =
   | GroupLinkPlan.Known
   | GroupLinkPlan.NoRelays
   | GroupLinkPlan.UpdateRequired
+  | GroupLinkPlan.LinkNotice
 
 export namespace GroupLinkPlan {
   export type Tag = 
@@ -2978,6 +3133,7 @@ export namespace GroupLinkPlan {
     | "known"
     | "noRelays"
     | "updateRequired"
+    | "linkNotice"
 
   interface Interface {
     type: Tag
@@ -3020,6 +3176,11 @@ export namespace GroupLinkPlan {
   export interface UpdateRequired extends Interface {
     type: "updateRequired"
     groupSLinkData_?: GroupShortLinkData
+  }
+
+  export interface LinkNotice extends Interface {
+    type: "linkNotice"
+    expiresAt?: string // ISO-8601 timestamp
   }
 }
 
@@ -3098,6 +3259,17 @@ export enum GroupMemberStatus {
   Creator = "creator",
 }
 
+export interface GroupOwnerContact {
+  contactId: number // int64
+  memberId: string
+}
+
+export namespace GroupOwnerContact {
+  export function cmdString(self: GroupOwnerContact): string {
+    return 'contact=' + self.contactId + ' owner=' + self.memberId
+  }
+}
+
 export interface GroupPreference {
   enable: GroupFeatureEnabled
 }
@@ -3151,6 +3323,68 @@ export interface GroupShortLinkInfo {
   publicGroupId?: string
 }
 
+export type GroupSndStatus = 
+  | GroupSndStatus.New
+  | GroupSndStatus.Forwarded
+  | GroupSndStatus.Inactive
+  | GroupSndStatus.Sent
+  | GroupSndStatus.Rcvd
+  | GroupSndStatus.Error
+  | GroupSndStatus.Warning
+  | GroupSndStatus.Invalid
+
+export namespace GroupSndStatus {
+  export type Tag = 
+    | "new"
+    | "forwarded"
+    | "inactive"
+    | "sent"
+    | "rcvd"
+    | "error"
+    | "warning"
+    | "invalid"
+
+  interface Interface {
+    type: Tag
+  }
+
+  export interface New extends Interface {
+    type: "new"
+  }
+
+  export interface Forwarded extends Interface {
+    type: "forwarded"
+  }
+
+  export interface Inactive extends Interface {
+    type: "inactive"
+  }
+
+  export interface Sent extends Interface {
+    type: "sent"
+  }
+
+  export interface Rcvd extends Interface {
+    type: "rcvd"
+    msgRcptStatus: MsgReceiptStatus
+  }
+
+  export interface Error extends Interface {
+    type: "error"
+    agentError: SndError
+  }
+
+  export interface Warning extends Interface {
+    type: "warning"
+    agentError: SndError
+  }
+
+  export interface Invalid extends Interface {
+    type: "invalid"
+    text: string
+  }
+}
+
 export interface GroupSummary {
   currentMembers: number // int64
   publicMemberCount?: number // int64
@@ -3174,6 +3408,12 @@ export enum HandshakeError {
   IDENTITY = "IDENTITY",
   BAD_AUTH = "BAD_AUTH",
   BAD_SERVICE = "BAD_SERVICE",
+}
+
+export enum HostMode {
+  OnionViaSocks = "onionViaSocks",
+  Onion = "onion",
+  Public = "public",
 }
 
 export enum InlineFileMode {
@@ -3238,6 +3478,12 @@ export namespace InvitedBy {
   }
 }
 
+export interface KeepAliveOpts {
+  keepIdle: number // int
+  keepIntvl: number // int
+  keepCnt: number // int
+}
+
 export type LinkContent = LinkContent.Page | LinkContent.Image | LinkContent.Video | LinkContent.Unknown
 
 export namespace LinkContent {
@@ -3265,6 +3511,11 @@ export namespace LinkContent {
     tag: string
     json: object
   }
+}
+// The app of the removed member or deleted contact does not join or connect via the link for `ttl` seconds, rounded up to a whole hour; a notice without `ttl` does not expire. `ttl` must be positive.
+
+export interface LinkNotice {
+  ttl?: number // int64
 }
 
 export interface LinkOwnerSig {
@@ -3305,7 +3556,7 @@ export interface LocalProfile {
   localBadge?: LocalBadge
   localAlias: string
   contactDomain?: SimplexDomainClaim
-  contactDomainVerified?: boolean
+  contactDomainVerified?: DomainVerification
 }
 
 export type MarkdownBlock = 
@@ -3366,6 +3617,12 @@ export namespace MarkdownBlock {
 
 export enum MemberCriteria {
   All = "all",
+}
+
+export interface MemberDeliveryStatus {
+  groupMemberId: number // int64
+  memberDeliveryStatus: GroupSndStatus
+  sentViaProxy?: boolean
 }
 // Connection link sent in a message - only short links are allowed.
 
@@ -3472,6 +3729,17 @@ export namespace MsgContent {
   }
 }
 
+export enum MsgContentTag {
+  Text = "text",
+  Link = "link",
+  Image = "image",
+  Video = "video",
+  Voice = "voice",
+  File = "file",
+  Report = "report",
+  Chat = "chat",
+}
+
 export enum MsgDecryptError {
   RatchetHeader = "ratchetHeader",
   TooManySkipped = "tooManySkipped",
@@ -3574,6 +3842,26 @@ export namespace MsgVerified {
   }
 }
 
+export type NameChange = NameChange.Lapsed | NameChange.Moved
+
+export namespace NameChange {
+  export type Tag = "lapsed" | "moved"
+
+  interface Interface {
+    type: Tag
+  }
+
+  export interface Lapsed extends Interface {
+    type: "lapsed"
+    nameWarning: NameWarning
+  }
+
+  export interface Moved extends Interface {
+    type: "moved"
+    knownChat: ChatInfo
+  }
+}
+
 export type NameErrorType = NameErrorType.NO_RESOLVER | NameErrorType.NOT_FOUND | NameErrorType.RESOLVER
 
 export namespace NameErrorType {
@@ -3595,6 +3883,68 @@ export namespace NameErrorType {
     type: "RESOLVER"
     resolverErr: string
   }
+}
+
+export interface NamePrice {
+  amount: number // int64
+  years: number // int
+}
+
+export type NameWarning = 
+  | NameWarning.Expired
+  | NameWarning.Available
+  | NameWarning.ReservedForCommunity
+  | NameWarning.NotRegistered
+
+export namespace NameWarning {
+  export type Tag = "expired" | "available" | "reservedForCommunity" | "notRegistered"
+
+  interface Interface {
+    type: Tag
+  }
+
+  export interface Expired extends Interface {
+    type: "expired"
+    expiredAt: string // ISO-8601 timestamp
+    graceUntil?: string // ISO-8601 timestamp
+  }
+
+  export interface Available extends Interface {
+    type: "available"
+    price: NamePrice
+  }
+
+  export interface ReservedForCommunity extends Interface {
+    type: "reservedForCommunity"
+  }
+
+  export interface NotRegistered extends Interface {
+    type: "notRegistered"
+  }
+}
+
+export interface NavigationInfo {
+  afterUnread: number // int
+  afterTotal: number // int
+}
+
+export interface NetworkConfig {
+  socksProxy?: string
+  socksMode: SocksMode
+  hostMode: HostMode
+  requiredHostMode: boolean
+  sessionMode: TransportSessionMode
+  smpProxyMode: SMPProxyMode
+  smpProxyFallback: SMPProxyFallback
+  smpWebPortServers: SMPWebPortServers
+  tcpConnectTimeout: NetworkTimeout
+  tcpTimeout: NetworkTimeout
+  tcpTimeoutPerKb: number // int64
+  rcvConcurrency: number // int
+  tcpKeepAlive?: KeepAliveOpts
+  smpPingInterval: number // int64
+  smpPingCount: number // int
+  logTLSErrors: boolean
 }
 
 export type NetworkError = 
@@ -3646,6 +3996,11 @@ export namespace NetworkError {
   }
 }
 
+export interface NetworkTimeout {
+  backgroundTimeout: number // int
+  interactiveTimeout: number // int
+}
+
 export interface NewUser {
   profile?: Profile
   pastTimestamp: boolean
@@ -3661,6 +4016,11 @@ export interface NoteFolder {
   chatTs: string // ISO-8601 timestamp
   favorite: boolean
   unread: boolean
+}
+
+export enum OperatorTag {
+  Simplex = "simplex",
+  Flux = "flux",
 }
 
 export type OwnerVerification = OwnerVerification.Verified | OwnerVerification.Failed
@@ -3719,6 +4079,12 @@ export enum PlanResolveMode {
   AllGroups = "allGroups",
   Unknown = "unknown",
   Never = "never",
+}
+
+export namespace PlanResolveMode {
+  export function cmdString(self: PlanResolveMode): string {
+    return self == 'allGroups' ? ' resolve=allGroups' : self == 'never' ? ' resolve=never' : ''
+  }
 }
 
 export interface PrefEnabled {
@@ -3837,6 +4203,14 @@ export interface PublicGroupProfile {
   groupLink: string
   publicGroupId: string
   publicGroupAccess?: PublicGroupAccess
+}
+
+export enum QueueStatus {
+  New = "new",
+  Confirmed = "confirmed",
+  Secured = "secured",
+  Active = "active",
+  Disabled = "disabled",
 }
 
 export type RCErrorType = 
@@ -4227,6 +4601,22 @@ export namespace RcvMsgError {
   }
 }
 
+export interface RcvQueueInfo {
+  rcvServer: string
+  status: QueueStatus
+  rcvSwitchStatus?: RcvSwitchStatus
+  canAbortSwitch: boolean
+  subStatus: SubscriptionStatus
+}
+
+export enum RcvSwitchStatus {
+  Switch_started = "switch_started",
+  Sending_qadd = "sending_qadd",
+  Sending_quse = "sending_quse",
+  Received_message = "received_message",
+  Received_qend = "received_qend",
+}
+
 export interface RelayCapabilities {
   webDomain?: string
 }
@@ -4412,6 +4802,25 @@ export namespace SMPAgentError {
   }
 }
 
+export enum SMPProxyFallback {
+  Allow = "allow",
+  AllowProtected = "allowProtected",
+  Prohibit = "prohibit",
+}
+
+export enum SMPProxyMode {
+  Always = "always",
+  Unknown = "unknown",
+  Unprotected = "unprotected",
+  Never = "never",
+}
+
+export enum SMPWebPortServers {
+  All = "all",
+  Preset = "preset",
+  Off = "off",
+}
+
 export interface SecurityCode {
   securityCode: string
   verifiedAt: string // ISO-8601 timestamp
@@ -4420,6 +4829,30 @@ export interface SecurityCode {
 export interface SegmentRange {
   from: number // int
   to: number // int
+}
+
+export interface ServerOperator {
+  operatorId: number // int64
+  operatorTag?: OperatorTag
+  tradeName: string
+  legalName?: string
+  serverDomains: string[]
+  conditionsAcceptance: ConditionsAcceptance
+  enabled: boolean
+  smpRoles: ServerRoles
+  xftpRoles: ServerRoles
+}
+
+export interface ServerRoles {
+  storage: boolean
+  proxy: boolean
+  names: boolean
+}
+
+export interface ServerRolesOverride {
+  storage?: boolean
+  proxy?: boolean
+  names?: boolean
 }
 
 export interface SimplePreference {
@@ -4437,10 +4870,13 @@ export interface SimplexDomainClaim {
   proof?: SimplexDomainProof
 }
 
-export type SimplexDomainError = SimplexDomainError.NoValidLink | SimplexDomainError.UnknownDomain
+export type SimplexDomainError = 
+  | SimplexDomainError.NoValidLink
+  | SimplexDomainError.UnknownDomain
+  | SimplexDomainError.NameWarning
 
 export namespace SimplexDomainError {
-  export type Tag = "noValidLink" | "unknownDomain"
+  export type Tag = "noValidLink" | "unknownDomain" | "nameWarning"
 
   interface Interface {
     type: Tag
@@ -4452,6 +4888,11 @@ export namespace SimplexDomainError {
 
   export interface UnknownDomain extends Interface {
     type: "unknownDomain"
+  }
+
+  export interface NameWarning extends Interface {
+    type: "nameWarning"
+    nameWarning: NameWarning
   }
 }
 
@@ -4651,6 +5092,24 @@ export namespace SndGroupEvent {
   export interface UserPendingReview extends Interface {
     type: "userPendingReview"
   }
+}
+
+export interface SndQueueInfo {
+  sndServer: string
+  status: QueueStatus
+  sndSwitchStatus?: SndSwitchStatus
+}
+
+export enum SndSwitchStatus {
+  Sending_qkey = "sending_qkey",
+  Sending_qtest = "sending_qtest",
+  Securing_queue = "securing_queue",
+  Sending_qend = "sending_qend",
+}
+
+export enum SocksMode {
+  Always = "always",
+  Onion = "onion",
 }
 
 export type SrvError = SrvError.Host | SrvError.Version | SrvError.Other
@@ -5295,6 +5754,29 @@ export namespace StoreError {
   }
 }
 
+export enum StoreServiceErrorCode {
+  Bad_request = "bad_request",
+  Unsupported_version = "unsupported_version",
+  Unknown_purchase_key = "unknown_purchase_key",
+  Unknown_offer_id = "unknown_offer_id",
+  Offer_disabled = "offer_disabled",
+  Offer_mismatch = "offer_mismatch",
+  Product_unavailable = "product_unavailable",
+  Payment_not_entitled = "payment_not_entitled",
+  Payment_pending = "payment_pending",
+  Provider_unavailable = "provider_unavailable",
+  Provider_not_configured = "provider_not_configured",
+  Rate_limited = "rate_limited",
+  Code_invalid = "code_invalid",
+  Code_used = "code_used",
+  Code_expired = "code_expired",
+  Receipt_invalid = "receipt_invalid",
+  Receipt_used = "receipt_used",
+  Transfer_limited = "transfer_limited",
+  Test_purchase = "test_purchase",
+  Internal = "internal",
+}
+
 export type SubscriptionStatus = 
   | SubscriptionStatus.Active
   | SubscriptionStatus.Pending
@@ -5354,6 +5836,26 @@ export interface TimedMessagesPreference {
   ttl?: number // int
 }
 
+export type TokenChain = TokenChain.Listed | TokenChain.Unlisted
+
+export namespace TokenChain {
+  export type Tag = "listed" | "unlisted"
+
+  interface Interface {
+    type: Tag
+  }
+
+  export interface Listed extends Interface {
+    type: "listed"
+    chainName?: string
+  }
+
+  export interface Unlisted extends Interface {
+    type: "unlisted"
+    chainId: number // int64
+  }
+}
+
 export type TransportError = 
   | TransportError.BadBlock
   | TransportError.Version
@@ -5393,6 +5895,13 @@ export namespace TransportError {
     type: "handshake"
     handshakeErr: HandshakeError
   }
+}
+
+export enum TransportSessionMode {
+  User = "user",
+  Session = "session",
+  Server = "server",
+  Entity = "entity",
 }
 
 export enum UIColorMode {
@@ -5507,6 +6016,13 @@ export interface UserInfo {
   unreadCount: number // int
 }
 
+export interface UserOperatorServers {
+  operator?: ServerOperator
+  smpServers: UserServer[]
+  xftpServers: UserServer[]
+  chatRelays: UserChatRelay[]
+}
+
 export interface UserProfileUpdateSummary {
   updateSuccesses: number // int
   updateFailures: number // int
@@ -5516,6 +6032,16 @@ export interface UserProfileUpdateSummary {
 export interface UserPwdHash {
   hash: string
   salt: string
+}
+
+export interface UserServer {
+  serverId: number // int64
+  server: string
+  preset: boolean
+  tested?: boolean
+  enabled: boolean
+  roles: ServerRolesOverride
+  deleted: boolean
 }
 
 export interface VersionRange {

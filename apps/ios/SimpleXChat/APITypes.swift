@@ -262,7 +262,7 @@ public struct NetCfg: Codable, Equatable {
     var socksMode: SocksMode = .always
     public var hostMode: HostMode = .publicHost
     public var requiredHostMode = true
-    public var sessionMode = TransportSessionMode.user
+    public var sessionMode = TransportSessionMode.session
     public var smpProxyMode: SMPProxyMode = .always
     public var smpProxyFallback: SMPProxyFallback = .allowProtected
     public var smpWebPortServers: SMPWebPortServers = .preset
@@ -768,6 +768,7 @@ public enum ChatErrorType: Decodable, Hashable {
     case unsupportedConnReq
     case invalidChatMessage(connection: Connection, message: String)
     case connReqMessageProhibited
+    case linkNotice(expiresAt: Date?)
     case contactNotReady(contact: Contact)
     case contactNotActive(contact: Contact)
     case contactDisabled(contact: Contact)
@@ -831,14 +832,14 @@ public enum BadgeRedeemError: Decodable, Hashable {
     case serviceNotConfigured
     case badgeActive
     case storePurchaseOpen
-    case serviceError(serviceError: BadgeServiceErrorCode)
+    case serviceError(serviceError: StoreServiceErrorCode)
     case invalidResponse(message: String)
     case unknownKeyIndex
     case credentialNotVerified
 }
 
 // the service is deployed ahead of clients, so a code this version does not know keeps its tag
-public enum BadgeServiceErrorCode: Decodable, Hashable {
+public enum StoreServiceErrorCode: Decodable, Hashable {
     case badRequest
     case unsupportedVersion
     case unknownPurchaseKey
@@ -914,18 +915,18 @@ public enum BadgeServiceErrorCode: Decodable, Hashable {
     }
 }
 
-public func badgeServiceErrorText(_ code: BadgeServiceErrorCode) -> String? {
+public func badgeServiceErrorText(_ code: StoreServiceErrorCode) -> String? {
     switch code {
     case .codeInvalid: NSLocalizedString("This code was not recognized.", comment: "alert message")
     case .codeUsed: NSLocalizedString("This code has already been used.", comment: "alert message")
     case .codeExpired: NSLocalizedString("This code has expired.", comment: "alert message")
     case .rateLimited: NSLocalizedString("Too many attempts. Please try again later.", comment: "alert message")
-    case .unsupportedVersion: NSLocalizedString("This app version is too old for the badge service. Please update the app.", comment: "alert message")
+    case .unsupportedVersion: NSLocalizedString("Update the app to use badges.", comment: "alert message")
     case .unknownPurchaseKey: NSLocalizedString("The badge service does not recognize this badge.", comment: "alert message")
     case .internalError: NSLocalizedString("The badge service reported an internal error.", comment: "alert message")
     case .receiptInvalid: NSLocalizedString("The store did not confirm this purchase.", comment: "alert message")
-    case .testPurchase: NSLocalizedString("Sandbox purchases are not credited. Badges can only be bought in the App Store version of the app.", comment: "alert message")
-    case .receiptUsed: NSLocalizedString("This purchase was already credited to a badge on another device or profile.", comment: "alert message")
+    case .testPurchase: NSLocalizedString("Buy badges in the App Store version of the app.", comment: "alert message")
+    case .receiptUsed: NSLocalizedString("This purchase is already used on another profile.", comment: "alert message")
     case .transferLimited: NSLocalizedString("This purchase was moved to another device or profile recently.", comment: "alert message")
     case .paymentPending: NSLocalizedString("The payment has not been confirmed yet.", comment: "alert message")
     case .providerUnavailable: NSLocalizedString("The store could not be reached.", comment: "alert message")

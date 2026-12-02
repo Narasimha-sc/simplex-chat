@@ -7,6 +7,7 @@ import Codec.Picture.JPEGTurbo (encodeRGB)
 import Codec.Picture.Jpg (encodeDirectJpegAtQualityWithMetadata, encodeJpegAtQuality)
 import Codec.Picture.Png (encodePng)
 import Codec.Picture.Types (convertImage, extractLumaPlane, pixelFold)
+import Control.Exception (bracket)
 import Control.Monad (forM_, when)
 import Control.Monad.Except (runExceptT)
 import Data.Bits (complement, shiftR, testBit, xor)
@@ -23,6 +24,9 @@ import qualified Simplex.Messaging.Crypto as C
 import Simplex.Messaging.Crypto.File (CryptoFile (..))
 import qualified Simplex.Messaging.Crypto.File as CF
 import System.FilePath ((</>))
+import System.IO (IOMode (..), hClose, openFile)
+import System.Process (callProcess)
+import System.Timeout (timeout)
 import Test.Hspec
 import UnliftIO.STM (atomically)
 import UnliftIO.Temporary (withTempDirectory)
@@ -47,6 +51,7 @@ imageTests = do
     it "should generate preview of an encrypted image file" testEncryptedFilePreview
     it "should keep the fixed preview when the file is not an image" $
       imagePreview (CryptoFile "tests/fixtures/test.pdf" Nothing) `shouldReturn` fixedImagePreview
+    it "should stop an image preview at its time limit" testImagePreviewTimeLimit
   describe "JPEG decoding" $ do
     it "should decode JPEG at the display size" testJpegDisplaySize
     it "should decode JPEG colour spaces" testJpegColourSpaces
@@ -59,6 +64,7 @@ imageTests = do
     it "should scale and sharpen as the research code" testScaleResearch
     it "should keep an image of the same size" testScaleSameSize
     it "should scale transparency in premultiplied alpha" testScaleTransparency
+    it "should crop to the centre square" testCropToSquare
   describe "colour profiles" $ do
     it "should write the Display P3 profile for Display P3 JPEG" testJpegProfile
     it "should write the Display P3 profile for Display P3 PNG" testPngProfile
@@ -168,6 +174,13 @@ testEncryptedFilePreview = withTempDirectory "tests/tmp" "image-preview" $ \dir 
   let f = CryptoFile (dir </> "test.jpg") (Just args)
   Right () <- runExceptT . CF.writeFile f . LB.fromStrict =<< B.readFile "tests/fixtures/test.jpg"
   testFilePreview f
+
+testImagePreviewTimeLimit :: IO ()
+testImagePreviewTimeLimit = withTempDirectory "tests/tmp" "image-preview" $ \dir -> do
+  let path = dir </> "test.jpg"
+  callProcess "mkfifo" [path]
+  bracket (openFile path ReadWriteMode) hClose $ \_ ->
+    timeout 100000 (imagePreview $ CryptoFile path Nothing) `shouldReturn` Nothing
 
 testJpegDisplaySize :: IO ()
 testJpegDisplaySize =
@@ -332,6 +345,24 @@ testScaleSameSize = do
       rgba = generateImage (\x y -> PixelRGBA8 (fromIntegral $ x * 4) (fromIntegral $ y * 5) 128 (fromIntegral $ x + y)) 64 48
   imageData (scaleRGB8 rgb (64, 48)) `shouldBe` imageData rgb
   imageData (scaleRGBA8 rgba (64, 48)) `shouldBe` imageData rgba
+
+testCropToSquare :: IO ()
+testCropToSquare = do
+  let pixel :: Int -> Int -> PixelRGB8
+      pixel x y = PixelRGB8 (fromIntegral x) (fromIntegral y) 128
+      rgbaPixel :: Int -> Int -> PixelRGBA8
+      rgbaPixel x y = PixelRGBA8 (fromIntegral x) (fromIntegral y) 128 200
+  ImageRGB8 wide <- pure $ cropToSquare $ ImageRGB8 $ generateImage pixel 7 4
+  imageSize (ImageRGB8 wide) `shouldBe` (4, 4)
+  imageData wide `shouldBe` imageData (generateImage (\x y -> pixel (x + 1) y) 4 4)
+  ImageRGB8 tall <- pure $ cropToSquare $ ImageRGB8 $ generateImage pixel 4 7
+  imageSize (ImageRGB8 tall) `shouldBe` (4, 4)
+  imageData tall `shouldBe` imageData (generateImage (\x y -> pixel x (y + 1)) 4 4)
+  ImageRGBA8 rgba <- pure $ cropToSquare $ ImageRGBA8 $ generateImage rgbaPixel 6 3
+  imageSize (ImageRGBA8 rgba) `shouldBe` (3, 3)
+  imageData rgba `shouldBe` imageData (generateImage (\x y -> rgbaPixel (x + 1) y) 3 3)
+  ImageRGB8 square <- pure $ cropToSquare $ ImageRGB8 $ generateImage pixel 4 4
+  imageData square `shouldBe` imageData (generateImage pixel 4 4)
 
 testScaleTransparency :: IO ()
 testScaleTransparency = do

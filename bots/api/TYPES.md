@@ -5,6 +5,7 @@ This file is generated automatically.
 - [ACIReaction](#acireaction)
 - [AChat](#achat)
 - [AChatItem](#achatitem)
+- [AChatItemUpdate](#achatitemupdate)
 - [AddRelayResult](#addrelayresult)
 - [AddressSettings](#addresssettings)
 - [AgentCryptoError](#agentcryptoerror)
@@ -15,7 +16,6 @@ This file is generated automatically.
 - [BadgeInfo](#badgeinfo)
 - [BadgeProof](#badgeproof)
 - [BadgeRedeemError](#badgeredeemerror)
-- [BadgeServiceErrorCode](#badgeserviceerrorcode)
 - [BadgeStatus](#badgestatus)
 - [BadgeType](#badgetype)
 - [BlockToken](#blocktoken)
@@ -42,6 +42,7 @@ This file is generated automatically.
 - [CIReactionCount](#cireactioncount)
 - [CIStatus](#cistatus)
 - [CITimed](#citimed)
+- [ChainAddress](#chainaddress)
 - [ChatBotCommand](#chatbotcommand)
 - [ChatDeleteMode](#chatdeletemode)
 - [ChatError](#chaterror)
@@ -50,8 +51,11 @@ This file is generated automatically.
 - [ChatInfo](#chatinfo)
 - [ChatItem](#chatitem)
 - [ChatItemDeletion](#chatitemdeletion)
+- [ChatItemInfo](#chatiteminfo)
+- [ChatItemVersion](#chatitemversion)
 - [ChatLayout](#chatlayout)
 - [ChatListQuery](#chatlistquery)
+- [ChatPagination](#chatpagination)
 - [ChatPeerType](#chatpeertype)
 - [ChatRef](#chatref)
 - [ChatSettings](#chatsettings)
@@ -65,6 +69,7 @@ This file is generated automatically.
 - [CommandErrorType](#commanderrortype)
 - [CommentsGroupPreference](#commentsgrouppreference)
 - [ComposedMessage](#composedmessage)
+- [ConditionsAcceptance](#conditionsacceptance)
 - [ConnStatus](#connstatus)
 - [ConnType](#conntype)
 - [Connection](#connection)
@@ -72,6 +77,7 @@ This file is generated automatically.
 - [ConnectionErrorType](#connectionerrortype)
 - [ConnectionMode](#connectionmode)
 - [ConnectionPlan](#connectionplan)
+- [ConnectionStats](#connectionstats)
 - [Contact](#contact)
 - [ContactAddressPlan](#contactaddressplan)
 - [ContactShortLinkData](#contactshortlinkdata)
@@ -83,6 +89,7 @@ This file is generated automatically.
 - [CryptoFile](#cryptofile)
 - [CryptoFileArgs](#cryptofileargs)
 - [CtrlAppInfo](#ctrlappinfo)
+- [DomainVerification](#domainverification)
 - [DroppedMsg](#droppedmsg)
 - [E2EInfo](#e2einfo)
 - [ErrorType](#errortype)
@@ -117,20 +124,25 @@ This file is generated automatically.
 - [GroupMemberRole](#groupmemberrole)
 - [GroupMemberSettings](#groupmembersettings)
 - [GroupMemberStatus](#groupmemberstatus)
+- [GroupOwnerContact](#groupownercontact)
 - [GroupPreference](#grouppreference)
 - [GroupPreferences](#grouppreferences)
 - [GroupProfile](#groupprofile)
 - [GroupRelay](#grouprelay)
 - [GroupShortLinkData](#groupshortlinkdata)
 - [GroupShortLinkInfo](#groupshortlinkinfo)
+- [GroupSndStatus](#groupsndstatus)
 - [GroupSummary](#groupsummary)
 - [GroupSupportChat](#groupsupportchat)
 - [GroupType](#grouptype)
 - [HandshakeError](#handshakeerror)
+- [HostMode](#hostmode)
 - [InlineFileMode](#inlinefilemode)
 - [InvitationLinkPlan](#invitationlinkplan)
 - [InvitedBy](#invitedby)
+- [KeepAliveOpts](#keepaliveopts)
 - [LinkContent](#linkcontent)
+- [LinkNotice](#linknotice)
 - [LinkOwnerSig](#linkownersig)
 - [LinkPreview](#linkpreview)
 - [ListEntry](#listentry)
@@ -138,8 +150,10 @@ This file is generated automatically.
 - [LocalProfile](#localprofile)
 - [MarkdownBlock](#markdownblock)
 - [MemberCriteria](#membercriteria)
+- [MemberDeliveryStatus](#memberdeliverystatus)
 - [MsgChatLink](#msgchatlink)
 - [MsgContent](#msgcontent)
+- [MsgContentTag](#msgcontenttag)
 - [MsgDecryptError](#msgdecrypterror)
 - [MsgDirection](#msgdirection)
 - [MsgErrorType](#msgerrortype)
@@ -148,10 +162,17 @@ This file is generated automatically.
 - [MsgReceiptStatus](#msgreceiptstatus)
 - [MsgSigStatus](#msgsigstatus)
 - [MsgVerified](#msgverified)
+- [NameChange](#namechange)
 - [NameErrorType](#nameerrortype)
+- [NamePrice](#nameprice)
+- [NameWarning](#namewarning)
+- [NavigationInfo](#navigationinfo)
+- [NetworkConfig](#networkconfig)
 - [NetworkError](#networkerror)
+- [NetworkTimeout](#networktimeout)
 - [NewUser](#newuser)
 - [NoteFolder](#notefolder)
+- [OperatorTag](#operatortag)
 - [OwnerVerification](#ownerverification)
 - [PaginationByTime](#paginationbytime)
 - [PendingContactConnection](#pendingcontactconnection)
@@ -166,6 +187,7 @@ This file is generated automatically.
 - [PublicGroupAccess](#publicgroupaccess)
 - [PublicGroupData](#publicgroupdata)
 - [PublicGroupProfile](#publicgroupprofile)
+- [QueueStatus](#queuestatus)
 - [RCErrorType](#rcerrortype)
 - [RatchetSyncState](#ratchetsyncstate)
 - [RcvConnEvent](#rcvconnevent)
@@ -175,6 +197,8 @@ This file is generated automatically.
 - [RcvFileTransfer](#rcvfiletransfer)
 - [RcvGroupEvent](#rcvgroupevent)
 - [RcvMsgError](#rcvmsgerror)
+- [RcvQueueInfo](#rcvqueueinfo)
+- [RcvSwitchStatus](#rcvswitchstatus)
 - [RelayCapabilities](#relaycapabilities)
 - [RelayConnectionResult](#relayconnectionresult)
 - [RelayProfile](#relayprofile)
@@ -185,8 +209,14 @@ This file is generated automatically.
 - [ReportReason](#reportreason)
 - [RoleGroupPreference](#rolegrouppreference)
 - [SMPAgentError](#smpagenterror)
+- [SMPProxyFallback](#smpproxyfallback)
+- [SMPProxyMode](#smpproxymode)
+- [SMPWebPortServers](#smpwebportservers)
 - [SecurityCode](#securitycode)
 - [SegmentRange](#segmentrange)
+- [ServerOperator](#serveroperator)
+- [ServerRoles](#serverroles)
+- [ServerRolesOverride](#serverrolesoverride)
 - [SimplePreference](#simplepreference)
 - [SimplexDomain](#simplexdomain)
 - [SimplexDomainClaim](#simplexdomainclaim)
@@ -201,15 +231,21 @@ This file is generated automatically.
 - [SndError](#snderror)
 - [SndFileTransfer](#sndfiletransfer)
 - [SndGroupEvent](#sndgroupevent)
+- [SndQueueInfo](#sndqueueinfo)
+- [SndSwitchStatus](#sndswitchstatus)
+- [SocksMode](#socksmode)
 - [SrvError](#srverror)
 - [StoreError](#storeerror)
+- [StoreServiceErrorCode](#storeserviceerrorcode)
 - [SubscriptionStatus](#subscriptionstatus)
 - [SupportGroupPreference](#supportgrouppreference)
 - [SwitchPhase](#switchphase)
 - [TableAlign](#tablealign)
 - [TimedMessagesGroupPreference](#timedmessagesgrouppreference)
 - [TimedMessagesPreference](#timedmessagespreference)
+- [TokenChain](#tokenchain)
 - [TransportError](#transporterror)
+- [TransportSessionMode](#transportsessionmode)
 - [UIColorMode](#uicolormode)
 - [UIColors](#uicolors)
 - [UIThemeEntityOverride](#uithemeentityoverride)
@@ -222,8 +258,10 @@ This file is generated automatically.
 - [UserContactRequest](#usercontactrequest)
 - [UserContactRequestRef](#usercontactrequestref)
 - [UserInfo](#userinfo)
+- [UserOperatorServers](#useroperatorservers)
 - [UserProfileUpdateSummary](#userprofileupdatesummary)
 - [UserPwdHash](#userpwdhash)
+- [UserServer](#userserver)
 - [VersionRange](#versionrange)
 - [XFTPErrorType](#xftperrortype)
 - [XFTPRcvFile](#xftprcvfile)
@@ -256,6 +294,18 @@ This file is generated automatically.
 **Record type**:
 - chatInfo: [ChatInfo](#chatinfo)
 - chatItem: [ChatItem](#chatitem)
+
+
+---
+
+## AChatItemUpdate
+
+Updated message, with the message before the update.
+
+**Record type**:
+- chatInfo: [ChatInfo](#chatinfo)
+- chatItem: [ChatItem](#chatitem)
+- prevChatItem: [ChatItem](#chatitem)
 
 
 ---
@@ -462,7 +512,7 @@ StorePurchaseOpen:
 
 ServiceError:
 - type: "serviceError"
-- serviceError: [BadgeServiceErrorCode](#badgeserviceerrorcode)
+- serviceError: [StoreServiceErrorCode](#storeserviceerrorcode)
 
 InvalidResponse:
 - type: "invalidResponse"
@@ -473,33 +523,6 @@ UnknownKeyIndex:
 
 CredentialNotVerified:
 - type: "credentialNotVerified"
-
-
----
-
-## BadgeServiceErrorCode
-
-**Enum type**:
-- "bad_request"
-- "unsupported_version"
-- "unknown_purchase_key"
-- "unknown_offer_id"
-- "offer_disabled"
-- "offer_mismatch"
-- "product_unavailable"
-- "payment_not_entitled"
-- "payment_pending"
-- "provider_unavailable"
-- "provider_not_configured"
-- "rate_limited"
-- "code_invalid"
-- "code_used"
-- "code_expired"
-- "receipt_invalid"
-- "receipt_used"
-- "transfer_limited"
-- "test_purchase"
-- "internal"
 
 
 ---
@@ -1151,6 +1174,30 @@ Invalid:
 
 ---
 
+## ChainAddress
+
+**Discriminated union type**:
+
+Symbol:
+- type: "symbol"
+- symbol: string
+
+Ticker:
+- type: "ticker"
+- ticker: string
+- chainName: string?
+
+UnknownChain:
+- type: "unknownChain"
+- chainId: int64
+
+UnknownToken:
+- type: "unknownToken"
+- tokenChain: [TokenChain](#tokenchain)
+
+
+---
+
 ## ChatBotCommand
 
 **Discriminated union type**:
@@ -1184,18 +1231,21 @@ Entity:
 Messages:
 - type: "messages"
 
+Archive:
+- type: "archive"
+
 **Syntax**:
 
 ```
-full|entity|messages[ notify=off]
+full|entity|messages|archive[ notify=off]
 ```
 
 ```javascript
-type + (type == 'messages' ? '' : (!notify ? ' notify=off' : '')) // JavaScript
+type + (type == 'messages' ? '' : type == 'archive' ? '' : (!notify ? ' notify=off' : '')) // JavaScript
 ```
 
 ```python
-str(type) + ('' if str(type) == 'messages' else (' notify=off' if not notify else '')) # Python
+str(type) + ('' if str(type) == 'messages' else '' if str(type) == 'archive' else (' notify=off' if not notify else '')) # Python
 ```
 
 
@@ -1314,6 +1364,10 @@ UnsupportedConnReq:
 
 ConnReqMessageProhibited:
 - type: "connReqMessageProhibited"
+
+LinkNotice:
+- type: "linkNotice"
+- expiresAt: UTCTime?
 
 ContactNotReady:
 - type: "contactNotReady"
@@ -1594,6 +1648,30 @@ Message deletion result.
 
 ---
 
+## ChatItemInfo
+
+**Record type**:
+- itemVersions: [[ChatItemVersion](#chatitemversion)]
+- memberDeliveryStatuses: [[MemberDeliveryStatus](#memberdeliverystatus)]?
+- forwardedFromChatItem: [AChatItem](#achatitem)?
+- fileXftpServers: [string]
+
+
+---
+
+## ChatItemVersion
+
+**Record type**:
+- chatItemVersionId: int64
+- msgContent: [MsgContent](#msgcontent)
+- formattedText: [[FormattedText](#formattedtext)]?
+- markdownBlocks: [[MarkdownBlock](#markdownblock)]?
+- itemVersionTs: UTCTime
+- createdAt: UTCTime
+
+
+---
+
 ## ChatLayout
 
 **Enum type**:
@@ -1615,6 +1693,50 @@ Filters:
 Search:
 - type: "search"
 - search: string
+
+
+---
+
+## ChatPagination
+
+**Discriminated union type**:
+
+Last:
+- type: "last"
+- count: int
+
+After:
+- type: "after"
+- chatItemId: int64
+- count: int
+
+Before:
+- type: "before"
+- chatItemId: int64
+- count: int
+
+Around:
+- type: "around"
+- chatItemId: int64
+- count: int
+
+Initial:
+- type: "initial"
+- count: int
+
+**Syntax**:
+
+```
+count=<count>|after=<chatItemId> count=<count>|before=<chatItemId> count=<count>|around=<chatItemId> count=<count>|initial=<count>
+```
+
+```javascript
+type == 'last' ? 'count=' + count : type == 'after' ? 'after=' + chatItemId + ' count=' + count : type == 'before' ? 'before=' + chatItemId + ' count=' + count : type == 'around' ? 'around=' + chatItemId + ' count=' + count : 'initial=' + count // JavaScript
+```
+
+```python
+'count=' + str(count) if str(type) == 'last' else 'after=' + str(chatItemId) + ' count=' + str(count) if str(type) == 'after' else 'before=' + str(chatItemId) + ' count=' + str(count) if str(type) == 'before' else 'around=' + str(chatItemId) + ' count=' + str(count) if str(type) == 'around' else 'initial=' + str(count) # Python
+```
 
 
 ---
@@ -1815,6 +1937,22 @@ LARGE:
 
 ---
 
+## ConditionsAcceptance
+
+**Discriminated union type**:
+
+Accepted:
+- type: "accepted"
+- acceptedAt: UTCTime?
+- autoAccepted: bool
+
+Required:
+- type: "required"
+- deadline: UTCTime?
+
+
+---
+
 ## ConnStatus
 
 **Discriminated union type**:
@@ -1956,14 +2094,29 @@ InvitationLink:
 ContactAddress:
 - type: "contactAddress"
 - contactAddressPlan: [ContactAddressPlan](#contactaddressplan)
+- nameChange: [NameChange](#namechange)?
 
 GroupLink:
 - type: "groupLink"
 - groupLinkPlan: [GroupLinkPlan](#grouplinkplan)
+- nameChange: [NameChange](#namechange)?
 
 Error:
 - type: "error"
 - chatError: [ChatError](#chaterror)
+
+
+---
+
+## ConnectionStats
+
+**Record type**:
+- connAgentVersion: int
+- rcvQueuesInfo: [[RcvQueueInfo](#rcvqueueinfo)]
+- sndQueuesInfo: [[SndQueueInfo](#sndqueueinfo)]
+- ratchetSyncState: [RatchetSyncState](#ratchetsyncstate)
+- ratchetSyncSupported: bool
+- subStatus: [SubscriptionStatus](#subscriptionstatus)?
 
 
 ---
@@ -2025,6 +2178,11 @@ Known:
 ContactViaAddress:
 - type: "contactViaAddress"
 - contact: [Contact](#contact)
+
+LinkNotice:
+- type: "linkNotice"
+- expiresAt: UTCTime?
+- contactSLinkData_: [ContactShortLinkData](#contactshortlinkdata)?
 
 
 ---
@@ -2141,6 +2299,16 @@ Remote controller application info.
 - appVersionRange: [AppVersionRange](#appversionrange)
 - deviceName: string
 - compression: bool
+
+
+---
+
+## DomainVerification
+
+**Enum type**:
+- "failed"
+- "verified"
+- "moved"
 
 
 ---
@@ -2411,6 +2579,14 @@ SimplexName:
 - type: "simplexName"
 - nameInfo: [SimplexNameInfo](#simplexnameinfo)
 
+ChainAddressLink:
+- type: "chainAddressLink"
+- showText: string?
+- chainAddress: [ChainAddress](#chainaddress)
+- shortAddress: string
+- amount: string?
+- walletUri: string
+
 Command:
 - type: "command"
 - commandStr: string
@@ -2592,7 +2768,7 @@ MemberSupport:
 - rosterVersion: int64?
 - membersRequireAttention: int
 - viaGroupLinkUri: string?
-- groupDomainVerified: bool?
+- groupDomainVerified: [DomainVerification](#domainverification)?
 
 
 ---
@@ -2654,6 +2830,10 @@ NoRelays:
 UpdateRequired:
 - type: "updateRequired"
 - groupSLinkData_: [GroupShortLinkData](#groupshortlinkdata)?
+
+LinkNotice:
+- type: "linkNotice"
+- expiresAt: UTCTime?
 
 
 ---
@@ -2761,6 +2941,29 @@ UpdateRequired:
 
 ---
 
+## GroupOwnerContact
+
+**Record type**:
+- contactId: int64
+- memberId: string
+
+**Syntax**:
+
+```
+contact=<contactId> owner=<memberId>
+```
+
+```javascript
+'contact=' + contactId + ' owner=' + memberId // JavaScript
+```
+
+```python
+'contact=' + str(contactId) + ' owner=' + memberId # Python
+```
+
+
+---
+
 ## GroupPreference
 
 **Record type**:
@@ -2838,6 +3041,41 @@ UpdateRequired:
 
 ---
 
+## GroupSndStatus
+
+**Discriminated union type**:
+
+New:
+- type: "new"
+
+Forwarded:
+- type: "forwarded"
+
+Inactive:
+- type: "inactive"
+
+Sent:
+- type: "sent"
+
+Rcvd:
+- type: "rcvd"
+- msgRcptStatus: [MsgReceiptStatus](#msgreceiptstatus)
+
+Error:
+- type: "error"
+- agentError: [SndError](#snderror)
+
+Warning:
+- type: "warning"
+- agentError: [SndError](#snderror)
+
+Invalid:
+- type: "invalid"
+- text: string
+
+
+---
+
 ## GroupSummary
 
 **Record type**:
@@ -2875,6 +3113,16 @@ UpdateRequired:
 - "IDENTITY"
 - "BAD_AUTH"
 - "BAD_SERVICE"
+
+
+---
+
+## HostMode
+
+**Enum type**:
+- "onionViaSocks"
+- "onion"
+- "public"
 
 
 ---
@@ -2928,6 +3176,16 @@ Unknown:
 
 ---
 
+## KeepAliveOpts
+
+**Record type**:
+- keepIdle: int
+- keepIntvl: int
+- keepCnt: int
+
+
+---
+
 ## LinkContent
 
 **Discriminated union type**:
@@ -2946,6 +3204,16 @@ Unknown:
 - type: "unknown"
 - tag: string
 - json: JSONObject
+
+
+---
+
+## LinkNotice
+
+The app of the removed member or deleted contact does not join or connect via the link for `ttl` seconds, rounded up to a whole hour; a notice without `ttl` does not expire. `ttl` must be positive.
+
+**Record type**:
+- ttl: int64?
 
 
 ---
@@ -3006,7 +3274,7 @@ Unknown:
 - localBadge: [LocalBadge](#localbadge)?
 - localAlias: string
 - contactDomain: [SimplexDomainClaim](#simplexdomainclaim)?
-- contactDomainVerified: bool?
+- contactDomainVerified: [DomainVerification](#domainverification)?
 
 
 ---
@@ -3054,6 +3322,16 @@ Rule:
 
 **Enum type**:
 - "all"
+
+
+---
+
+## MemberDeliveryStatus
+
+**Record type**:
+- groupMemberId: int64
+- memberDeliveryStatus: [GroupSndStatus](#groupsndstatus)
+- sentViaProxy: bool?
 
 
 ---
@@ -3132,6 +3410,21 @@ Unknown:
 - tag: string
 - text: string
 - json: JSONObject
+
+
+---
+
+## MsgContentTag
+
+**Enum type**:
+- "text"
+- "link"
+- "image"
+- "video"
+- "voice"
+- "file"
+- "report"
+- "chat"
 
 
 ---
@@ -3237,6 +3530,21 @@ SigMissing:
 
 ---
 
+## NameChange
+
+**Discriminated union type**:
+
+Lapsed:
+- type: "lapsed"
+- nameWarning: [NameWarning](#namewarning)
+
+Moved:
+- type: "moved"
+- knownChat: [ChatInfo](#chatinfo)
+
+
+---
+
 ## NameErrorType
 
 **Discriminated union type**:
@@ -3250,6 +3558,69 @@ NOT_FOUND:
 RESOLVER:
 - type: "RESOLVER"
 - resolverErr: string
+
+
+---
+
+## NamePrice
+
+**Record type**:
+- amount: int64
+- years: int
+
+
+---
+
+## NameWarning
+
+**Discriminated union type**:
+
+Expired:
+- type: "expired"
+- expiredAt: UTCTime
+- graceUntil: UTCTime?
+
+Available:
+- type: "available"
+- price: [NamePrice](#nameprice)
+
+ReservedForCommunity:
+- type: "reservedForCommunity"
+
+NotRegistered:
+- type: "notRegistered"
+
+
+---
+
+## NavigationInfo
+
+**Record type**:
+- afterUnread: int
+- afterTotal: int
+
+
+---
+
+## NetworkConfig
+
+**Record type**:
+- socksProxy: string?
+- socksMode: [SocksMode](#socksmode)
+- hostMode: [HostMode](#hostmode)
+- requiredHostMode: bool
+- sessionMode: [TransportSessionMode](#transportsessionmode)
+- smpProxyMode: [SMPProxyMode](#smpproxymode)
+- smpProxyFallback: [SMPProxyFallback](#smpproxyfallback)
+- smpWebPortServers: [SMPWebPortServers](#smpwebportservers)
+- tcpConnectTimeout: [NetworkTimeout](#networktimeout)
+- tcpTimeout: [NetworkTimeout](#networktimeout)
+- tcpTimeoutPerKb: int64
+- rcvConcurrency: int
+- tcpKeepAlive: [KeepAliveOpts](#keepaliveopts)?
+- smpPingInterval: int64
+- smpPingCount: int
+- logTLSErrors: bool
 
 
 ---
@@ -3282,6 +3653,15 @@ SubscribeError:
 
 ---
 
+## NetworkTimeout
+
+**Record type**:
+- backgroundTimeout: int
+- interactiveTimeout: int
+
+
+---
+
 ## NewUser
 
 **Record type**:
@@ -3303,6 +3683,15 @@ SubscribeError:
 - chatTs: UTCTime
 - favorite: bool
 - unread: bool
+
+
+---
+
+## OperatorTag
+
+**Enum type**:
+- "simplex"
+- "flux"
 
 
 ---
@@ -3370,6 +3759,20 @@ count=<count>
 - "allGroups"
 - "unknown"
 - "never"
+
+**Syntax**:
+
+```
+ resolve=allGroups| resolve=never|
+```
+
+```javascript
+self == 'allGroups' ? ' resolve=allGroups' : self == 'never' ? ' resolve=never' : '' // JavaScript
+```
+
+```python
+' resolve=allGroups' if str(self) == 'allGroups' else ' resolve=never' if str(self) == 'never' else '' # Python
+```
 
 
 ---
@@ -3504,6 +3907,18 @@ NO_SESSION:
 - groupLink: string
 - publicGroupId: string
 - publicGroupAccess: [PublicGroupAccess](#publicgroupaccess)?
+
+
+---
+
+## QueueStatus
+
+**Enum type**:
+- "new"
+- "confirmed"
+- "secured"
+- "active"
+- "disabled"
 
 
 ---
@@ -3765,6 +4180,30 @@ ParseError:
 
 ---
 
+## RcvQueueInfo
+
+**Record type**:
+- rcvServer: string
+- status: [QueueStatus](#queuestatus)
+- rcvSwitchStatus: [RcvSwitchStatus](#rcvswitchstatus)?
+- canAbortSwitch: bool
+- subStatus: [SubscriptionStatus](#subscriptionstatus)
+
+
+---
+
+## RcvSwitchStatus
+
+**Enum type**:
+- "switch_started"
+- "sending_qadd"
+- "sending_quse"
+- "received_message"
+- "received_qend"
+
+
+---
+
 ## RelayCapabilities
 
 **Record type**:
@@ -3922,6 +4361,37 @@ A_SERVICE:
 
 ---
 
+## SMPProxyFallback
+
+**Enum type**:
+- "allow"
+- "allowProtected"
+- "prohibit"
+
+
+---
+
+## SMPProxyMode
+
+**Enum type**:
+- "always"
+- "unknown"
+- "unprotected"
+- "never"
+
+
+---
+
+## SMPWebPortServers
+
+**Enum type**:
+- "all"
+- "preset"
+- "off"
+
+
+---
+
 ## SecurityCode
 
 **Record type**:
@@ -3936,6 +4406,42 @@ A_SERVICE:
 **Record type**:
 - from: int
 - to: int
+
+
+---
+
+## ServerOperator
+
+**Record type**:
+- operatorId: int64
+- operatorTag: [OperatorTag](#operatortag)?
+- tradeName: string
+- legalName: string?
+- serverDomains: [string]
+- conditionsAcceptance: [ConditionsAcceptance](#conditionsacceptance)
+- enabled: bool
+- smpRoles: [ServerRoles](#serverroles)
+- xftpRoles: [ServerRoles](#serverroles)
+
+
+---
+
+## ServerRoles
+
+**Record type**:
+- storage: bool
+- proxy: bool
+- names: bool
+
+
+---
+
+## ServerRolesOverride
+
+**Record type**:
+- storage: bool?
+- proxy: bool?
+- names: bool?
 
 
 ---
@@ -3976,6 +4482,10 @@ NoValidLink:
 
 UnknownDomain:
 - type: "unknownDomain"
+
+NameWarning:
+- type: "nameWarning"
+- nameWarning: [NameWarning](#namewarning)
 
 
 ---
@@ -4152,6 +4662,36 @@ MemberAccepted:
 
 UserPendingReview:
 - type: "userPendingReview"
+
+
+---
+
+## SndQueueInfo
+
+**Record type**:
+- sndServer: string
+- status: [QueueStatus](#queuestatus)
+- sndSwitchStatus: [SndSwitchStatus](#sndswitchstatus)?
+
+
+---
+
+## SndSwitchStatus
+
+**Enum type**:
+- "sending_qkey"
+- "sending_qtest"
+- "securing_queue"
+- "sending_qend"
+
+
+---
+
+## SocksMode
+
+**Enum type**:
+- "always"
+- "onion"
 
 
 ---
@@ -4522,6 +5062,33 @@ WorkItemError:
 
 ---
 
+## StoreServiceErrorCode
+
+**Enum type**:
+- "bad_request"
+- "unsupported_version"
+- "unknown_purchase_key"
+- "unknown_offer_id"
+- "offer_disabled"
+- "offer_mismatch"
+- "product_unavailable"
+- "payment_not_entitled"
+- "payment_pending"
+- "provider_unavailable"
+- "provider_not_configured"
+- "rate_limited"
+- "code_invalid"
+- "code_used"
+- "code_expired"
+- "receipt_invalid"
+- "receipt_used"
+- "transfer_limited"
+- "test_purchase"
+- "internal"
+
+
+---
+
 ## SubscriptionStatus
 
 **Discriminated union type**:
@@ -4590,6 +5157,21 @@ NoSub:
 
 ---
 
+## TokenChain
+
+**Discriminated union type**:
+
+Listed:
+- type: "listed"
+- chainName: string?
+
+Unlisted:
+- type: "unlisted"
+- chainId: int64
+
+
+---
+
 ## TransportError
 
 **Discriminated union type**:
@@ -4612,6 +5194,17 @@ NoServerAuth:
 Handshake:
 - type: "handshake"
 - handshakeErr: [HandshakeError](#handshakeerror)
+
+
+---
+
+## TransportSessionMode
+
+**Enum type**:
+- "user"
+- "session"
+- "server"
+- "entity"
 
 
 ---
@@ -4776,6 +5369,17 @@ Handshake:
 
 ---
 
+## UserOperatorServers
+
+**Record type**:
+- operator: [ServerOperator](#serveroperator)?
+- smpServers: [[UserServer](#userserver)]
+- xftpServers: [[UserServer](#userserver)]
+- chatRelays: [[UserChatRelay](#userchatrelay)]
+
+
+---
+
 ## UserProfileUpdateSummary
 
 **Record type**:
@@ -4791,6 +5395,20 @@ Handshake:
 **Record type**:
 - hash: string
 - salt: string
+
+
+---
+
+## UserServer
+
+**Record type**:
+- serverId: int64
+- server: string
+- preset: bool
+- tested: bool?
+- enabled: bool
+- roles: [ServerRolesOverride](#serverrolesoverride)
+- deleted: bool
 
 
 ---

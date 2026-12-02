@@ -31,7 +31,7 @@ struct CIGroupInvitationView: View {
         let v = ItemWithMeta {
             CIMetaView(chat: chat, chatItem: chatItem, metaColor: theme.colors.secondary, showStatus: false, showEdited: false)
         } content: { inlineMeta in
-            ZStack(alignment: .bottomTrailing) {
+            ZStack(alignment: Alignment(horizontal: .trailing, vertical: .lastTextBaseline)) {
                 ZStack {
                     VStack(alignment: .leading) {
                         groupInfoView(action)
@@ -84,6 +84,7 @@ struct CIGroupInvitationView: View {
             .padding(.vertical, 6)
             .background { chatItemFrameColor(chatItem, theme).modifier(ChatTailPadding()) }
             .if(inlineMeta == nil) { $0.modifier(ChatItemClipped(chatItem, tailVisible: false)) }
+            .padding(.leading, inlineMeta == nil ? chatItemTextPadding : 0)
         }
         .textSelection(.disabled)
         .onPreferenceChange(DetermineWidth.Key.self) { frameWidth = $0 }
