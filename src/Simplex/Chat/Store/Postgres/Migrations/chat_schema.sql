@@ -1,8 +1,10 @@
 
 
+
 SET statement_timeout = 0;
 SET lock_timeout = 0;
 SET idle_in_transaction_session_timeout = 0;
+SET transaction_timeout = 0;
 SET client_encoding = 'UTF8';
 SET standard_conforming_strings = on;
 SELECT pg_catalog.set_config('search_path', '', false);
@@ -280,7 +282,10 @@ CREATE TABLE test_chat_schema.badge_purchases (
     issue_error_at timestamp with time zone,
     issue_error text,
     next_wake_at timestamp with time zone,
-    badge_store_receipt_id bigint
+    badge_store_receipt_id bigint,
+    subscription_status text,
+    unrenewed_since timestamp with time zone,
+    last_unrenewed_at timestamp with time zone
 );
 
 
@@ -310,7 +315,8 @@ CREATE TABLE test_chat_schema.badge_store_receipts (
     next_attempt_at timestamp with time zone,
     retry_delay bigint,
     retry_count bigint DEFAULT 0 NOT NULL,
-    credit_error text
+    credit_error text,
+    hold_kind text DEFAULT 'purchase'::text NOT NULL
 );
 
 
@@ -795,7 +801,8 @@ CREATE TABLE test_chat_schema.contacts (
     grp_direct_inv_from_group_id bigint,
     grp_direct_inv_from_group_member_id bigint,
     grp_direct_inv_from_member_conn_id bigint,
-    grp_direct_inv_started_connection smallint DEFAULT 0 NOT NULL
+    grp_direct_inv_started_connection smallint DEFAULT 0 NOT NULL,
+    chat_layout text
 );
 
 
@@ -1092,7 +1099,8 @@ CREATE TABLE test_chat_schema.group_profiles (
     domain_web_page bigint,
     allow_embedding bigint,
     group_domain_proof text,
-    preferences_json text
+    preferences_json text,
+    chat_layout text
 );
 
 
@@ -1206,7 +1214,7 @@ CREATE TABLE test_chat_schema.groups (
     public_member_count bigint,
     relay_request_retries bigint DEFAULT 0 NOT NULL,
     relay_request_delay bigint DEFAULT 0 NOT NULL,
-    relay_request_execute_at timestamp with time zone DEFAULT '1970-01-01 04:00:00+04'::timestamp with time zone NOT NULL,
+    relay_request_execute_at timestamp with time zone DEFAULT '1970-01-01 00:00:00+00'::timestamp with time zone NOT NULL,
     relay_inactive_at timestamp with time zone,
     relay_sent_web_domain text,
     roster_version bigint,
@@ -1219,7 +1227,8 @@ CREATE TABLE test_chat_schema.groups (
     group_domain_verified smallint,
     stored_roster_version bigint,
     applied_complete_roster_version bigint,
-    relay_request_public_group_id bytea
+    relay_request_public_group_id bytea,
+    silently_removed smallint DEFAULT 0 NOT NULL
 );
 
 
@@ -1269,6 +1278,27 @@ CREATE TABLE test_chat_schema.known_servers (
 
 ALTER TABLE test_chat_schema.known_servers ALTER COLUMN server_id ADD GENERATED ALWAYS AS IDENTITY (
     SEQUENCE NAME test_chat_schema.known_servers_server_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+
+CREATE TABLE test_chat_schema.link_notices (
+    link_notice_id bigint NOT NULL,
+    link_hash bytea NOT NULL,
+    expires_at timestamp with time zone,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL
+);
+
+
+
+ALTER TABLE test_chat_schema.link_notices ALTER COLUMN link_notice_id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME test_chat_schema.link_notices_link_notice_id_seq
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -1727,7 +1757,8 @@ CREATE TABLE test_chat_schema.user_contact_links (
     short_link_contact bytea,
     short_link_data_set smallint DEFAULT 0 NOT NULL,
     short_link_large_data_set smallint DEFAULT 0 NOT NULL,
-    link_priv_sig_key bytea
+    link_priv_sig_key bytea,
+    chat_layout text
 );
 
 
@@ -2069,6 +2100,11 @@ ALTER TABLE ONLY test_chat_schema.known_servers
 
 ALTER TABLE ONLY test_chat_schema.known_servers
     ADD CONSTRAINT known_servers_user_id_host_port_key UNIQUE (user_id, host, port);
+
+
+
+ALTER TABLE ONLY test_chat_schema.link_notices
+    ADD CONSTRAINT link_notices_pkey PRIMARY KEY (link_notice_id);
 
 
 
@@ -2838,6 +2874,10 @@ CREATE INDEX idx_groups_summary_current_members_count ON test_chat_schema.groups
 
 
 CREATE INDEX idx_groups_via_group_link_uri_hash ON test_chat_schema.groups USING btree (user_id, via_group_link_uri_hash);
+
+
+
+CREATE UNIQUE INDEX idx_link_notices_link_hash ON test_chat_schema.link_notices USING btree (link_hash);
 
 
 
@@ -3772,6 +3812,7 @@ ALTER TABLE ONLY test_chat_schema.users
 
 ALTER TABLE ONLY test_chat_schema.xftp_file_descriptions
     ADD CONSTRAINT xftp_file_descriptions_user_id_fkey FOREIGN KEY (user_id) REFERENCES test_chat_schema.users(user_id) ON DELETE CASCADE;
+
 
 
 

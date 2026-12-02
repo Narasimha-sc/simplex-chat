@@ -1,7 +1,8 @@
 #!/bin/bash
 
 # Starts the desktop app on a virtual display and runs the scripted UI cases with the ui helper: onboarding to the
-# chat list, a local group, then the chat list with the toolbar at the bottom (the default) and at the top.
+# chat list, a local group, then the chat list with the toolbar at the bottom (the default) and at the top, then
+# tests/fixtures/test.jpg and logo-large-rgba.png picked in the file dialog and sent in the group.
 # Usage: scripts/ci/desktop-linux/smoke-test.sh <app dir> <output dir> [start|onboarding|layouts|setup|backend]
 # With "start" it stops at the first screen, for an agent to go on from; with "onboarding", at the chat list.
 # "setup" creates the group, makes the test SMP server (backend.sh) the one that resolves SimpleX names, and stops;
@@ -31,6 +32,12 @@ ui=$(dirname "$0")/ui
 checks=$UI_OUT/checks.txt
 # switches are at the right of the left pane, where Settings open
 switch_x=335
+fixtures=$(cd "$(dirname "$0")/../../../tests/fixtures" && pwd)
+state=${UI_STATE:-${RUNNER_TEMP:-/tmp}/ui}
+compose_y=730
+paperclip_x=415
+message_x=700
+compose_area=976x200+390+500
 mkdir -p "$UI_OUT"
 : > "$checks"
 if [ -n "${GITHUB_ENV:-}" ]; then
@@ -224,6 +231,25 @@ create_local_chat() {
   "$ui" shot local-chat
 }
 
+# The first item of the dropdown opened from the line at y $2, which repeats that line's value below it.
+menu_first_item() {
+  local target line x y deadline=$((SECONDS + 10))
+  target=$(normalise "$1")
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    while IFS= read -r line; do
+      x=${line%%,*}
+      y=${line#*,}
+      y=${y%% *}
+      if [ "$x" -lt 390 ] && [ "$y" -gt $(($2 + 20)) ] && [ "$(normalise "${line#* }")" = "$target" ]; then
+        echo "$x $y"
+        return 0
+      fi
+    done < <("$ui" text)
+    sleep 1
+  done
+  return 1
+}
+
 # Clicks a server role's value until its dropdown shows. The menu is open when an item reads exactly "yes", which no
 # role's value does ("default (yes)", "default (no)", "no"); it can take longer to show than OCR takes to read the screen.
 open_role_menu() {
@@ -267,9 +293,11 @@ use_names_server() {
   # OCR misreads the short "no", the item after "yes"
   read -r x y < <(left_pane_position yes exact) || fail "the \"To receive\" menu closed"
   "$ui" click "$x" $((y + 48))
-  open_role_menu "default (no)" || fail "no menu for the test server's \"To resolve names\""
-  read -r x y < <(left_pane_position yes exact) || fail "the \"To resolve names\" menu closed"
-  "$ui" click "$x" "$y"
+  # this menu opens over the address's QR code, where OCR can miss "yes", so it is the row under the menu's first item
+  y=$(y_of "To resolve names")
+  "$ui" click-text "default (no)" 10
+  read -r x y < <(menu_first_item "default (no)" "$y") || fail "no menu for the test server's \"To resolve names\""
+  "$ui" click "$x" $((y + 48))
   "$ui" shot names-server-roles
   # the first "default (yes)" and the first "yes" are on the lines after "To receive", so it is no
   in_line_with "default (yes)" "For private routing" || fail "the test server's \"To receive\" is still its default"
@@ -308,6 +336,67 @@ connect_by_name() {
   "$ui" shot name-resolved
   "$ui" click-text Cancel 10 || "$ui" key Escape
   back_to_chat_list || fail "no chat list after the name's alert"
+}
+
+sent_files() {
+  find "$state/data" -name "IMG_*.$1" | wc -l
+}
+
+sent_file() {
+  local deadline=$((SECONDS + 30))
+  until [ "$(sent_files "$1")" -gt "$2" ]; do
+    [ "$SECONDS" -lt "$deadline" ] || return 1
+    sleep 1
+  done
+}
+
+latest_shot() {
+  find "$UI_OUT" -maxdepth 1 -name "[0-9][0-9]-$1.png" | sort | tail -n 1
+}
+
+compose_changed() {
+  local changed
+  convert "$(latest_shot "$1")" -crop "$compose_area" +repage "$UI_OUT/compose-$1.png"
+  convert "$(latest_shot "$2")" -crop "$compose_area" +repage "$UI_OUT/compose-$2.png"
+  changed=$(compare -metric AE -fuzz 10% "$UI_OUT/compose-$1.png" "$UI_OUT/compose-$2.png" null: 2>&1 || true)
+  changed=${changed%% *}
+  echo "pixels changed above the message field: $changed"
+  [ "${changed%%.*}" -gt 2000 ]
+}
+
+core_returned_no_image() {
+  grep -c "core returned no image" "$UI_OUT/app.log" || true
+}
+
+send_image() {
+  local file=$1 ext=$2 sent no_image x y
+  sent=$(sent_files "$ext")
+  no_image=$(core_returned_no_image)
+  "$ui" shot "before-$ext"
+  "$ui" click "$paperclip_x" "$compose_y"
+  "$ui" click-text Image 10
+  "$ui" wait "File Name" 20
+  "$ui" shot "file-dialog-$ext"
+  read -r x y _ < <("$ui" find "File Name")
+  "$ui" click $((x + 250)) "$y"
+  "$ui" type "$fixtures/$file"
+  "$ui" key Return
+  sleep 3
+  "$ui" shot "preview-$ext"
+  check "$ext: the compose area shows the picked image" compose_changed "before-$ext" "preview-$ext"
+  "$ui" click "$message_x" "$compose_y"
+  "$ui" key Return
+  check "$ext: the image is sent as a .$ext file" sent_file "$ext" "$sent"
+  "$ui" shot "sent-$ext"
+  check "$ext: the core resized the image" [ "$(core_returned_no_image)" -eq "$no_image" ]
+}
+
+send_images() {
+  local x y
+  read -r x y < <(left_pane_position "$local_chat") || fail "no \"$local_chat\" in the chat list"
+  "$ui" click "$x" "$y"
+  send_image test.jpg jpg
+  send_image logo-large-rgba.png png
 }
 
 # private routing to unknown servers only: the preset servers that would proxy name lookups can't reach the test SMP
@@ -367,6 +456,7 @@ fi
 check_layout bottom
 use_top_toolbar
 check_layout top
+send_images
 
 if grep -q '^FAIL' "$checks"; then
   fail "the smoke test failed checks: $(grep -c '^FAIL' "$checks") of $(grep -cE '^(PASS|FAIL)' "$checks")"
