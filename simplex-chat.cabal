@@ -179,6 +179,7 @@ library
           Simplex.Chat.Store.Postgres.Migrations.M20261019_chat_layout
           Simplex.Chat.Store.Postgres.Migrations.M20261021_badge_subscriptions
           Simplex.Chat.Store.Postgres.Migrations.M20261027_member_role_index
+          Simplex.Chat.Store.Postgres.Migrations.M20261101_chat_items_unread_index
           Simplex.Chat.Store.Postgres.Migrations.M20261107_link_notices
   else
       exposed-modules:
@@ -365,6 +366,7 @@ library
           Simplex.Chat.Store.SQLite.Migrations.M20261019_chat_layout
           Simplex.Chat.Store.SQLite.Migrations.M20261021_badge_subscriptions
           Simplex.Chat.Store.SQLite.Migrations.M20261027_member_role_index
+          Simplex.Chat.Store.SQLite.Migrations.M20261101_chat_items_unread_index
           Simplex.Chat.Store.SQLite.Migrations.M20261107_link_notices
   other-modules:
       Paths_simplex_chat
