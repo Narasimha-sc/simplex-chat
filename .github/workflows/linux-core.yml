@@ -1,7 +1,7 @@
 name: linux-core
 run-name: "${{ github.event_name == 'workflow_dispatch' && format('linux-core {0} {1}@{2}', inputs.nonce, inputs.repo, inputs.sha) || 'linux-core: registered by a push to its branch, nothing built' }}"
 
-# Builds the Linux x86_64 desktop core library (libsimplex.so and the GHC libs it needs, -O2, GHC 9.6.3, Ubuntu 22.04 like
+# Builds the Linux x86_64 desktop core library (libsimplex.so and the GHC libs it needs, -O2, the GHC of build-lib-linux.sh, Ubuntu 22.04 like
 # build.yml's release job) of one commit and uploads it as one zstd tarball. ~/build/linux.sh builds the app around it.
 # The build steps of the commit built run as they are in that commit; this workflow only supplies the runner setup, the
 # caches and the artifact. The push trigger only makes GitHub list the workflow.
@@ -88,13 +88,25 @@ jobs:
             chat/apps/multiplatform/build/links
           key: linux-core-lib-${{ hashFiles('chat/src/**', 'chat/cabal.project', 'chat/simplex-chat.cabal', 'chat/PRIVACY.md', 'chat/scripts/desktop/build-lib-linux.sh') }}
 
+      - name: Compiler versions
+        id: ghc
+        run: |
+          ghc=$(sed -n 's/^GHC_VERSION=\([0-9.]*\)$/\1/p' scripts/desktop/build-lib-linux.sh | head -1)
+          [[ $ghc =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::no GHC_VERSION in scripts/desktop/build-lib-linux.sh"; exit 1; }
+          case "$ghc" in
+            9.6.*) cabal=3.10.2.0 ;;
+            *) cabal=3.16.1.0 ;;
+          esac
+          echo "ghc=$ghc" >> "$GITHUB_OUTPUT"
+          echo "cabal=$cabal" >> "$GITHUB_OUTPUT"
+
       - name: Setup Haskell
         id: haskell
         if: steps.core-cache.outputs.cache-hit != 'true'
         uses: simplex-chat/setup-haskell-action@v2
         with:
-          ghc-version: 9.6.3
-          cabal-version: 3.10.2.0
+          ghc-version: ${{ steps.ghc.outputs.ghc }}
+          cabal-version: ${{ steps.ghc.outputs.cabal }}
 
       # each run starts from the newest store and saves its own, so dist-newstyle never goes stale
       - name: Restore cabal store
@@ -105,10 +117,10 @@ jobs:
           path: |
             ${{ steps.haskell.outputs.cabal-store }}
             chat/dist-newstyle
-          key: linux-core-store-ghc9.6.3-${{ hashFiles('chat/cabal.project', 'chat/simplex-chat.cabal') }}-${{ github.run_id }}
+          key: linux-core-store-ghc${{ steps.ghc.outputs.ghc }}-${{ hashFiles('chat/cabal.project', 'chat/simplex-chat.cabal') }}-${{ github.run_id }}
           restore-keys: |
-            linux-core-store-ghc9.6.3-${{ hashFiles('chat/cabal.project', 'chat/simplex-chat.cabal') }}-
-            linux-core-store-ghc9.6.3-
+            linux-core-store-ghc${{ steps.ghc.outputs.ghc }}-${{ hashFiles('chat/cabal.project', 'chat/simplex-chat.cabal') }}-
+            linux-core-store-ghc${{ steps.ghc.outputs.ghc }}-
 
       - name: Install libraries
         run: |
@@ -123,7 +135,7 @@ jobs:
           echo "    flags: +openssl"      >> cabal.project.local
           # a restored dist-newstyle can hold an older version's build directory, which breaks the script's simplex-chat-* glob
           version=$(sed -n 's/^version: *//p' simplex-chat.cabal)
-          find "dist-newstyle/build/$(uname -m)-linux/ghc-9.6.3" -maxdepth 1 -name 'simplex-chat-*' ! -name "simplex-chat-$version" -exec rm -rf {} + 2> /dev/null || true
+          find "dist-newstyle/build/$(uname -m)-linux/ghc-${{ steps.ghc.outputs.ghc }}" -maxdepth 1 -name 'simplex-chat-*' ! -name "simplex-chat-$version" -exec rm -rf {} + 2> /dev/null || true
 
       - name: Build core library
         id: core
