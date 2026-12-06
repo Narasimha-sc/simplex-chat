@@ -55,6 +55,9 @@ import OperatorTests
 import RandomServers
 import RemoteTests
 import Test.Hspec hiding (it)
+#if !MIN_VERSION_hspec(2,10,10)
+import Test.Hspec.Core.Spec (sequential)
+#endif
 import UnliftIO.Temporary (withTempDirectory)
 import ValidNames
 import ViewTests
@@ -117,11 +120,15 @@ main = do
               -- the index is re-created last
               "20260925_badge_store_receipts",
               -- the columns are re-added last
-              "20261012_badge_subscriptions"
+              "20261012_badge_subscriptions",
+              -- the index is re-created last
+              "20261202_names_sale"
             ]
             serviceSchemaDumpDBOpts
             "apps/simplex-store-service/src/StoreService/Store/SQLite/store_service_schema.sql"
+#if MIN_VERSION_base(4,18,0)
       sequential $ describe "Bot API docs" apiDocsTest
+#endif
       around tmpBracket $ describe "WebRTC encryption" webRTCTests
 #endif
       describe "Supporter badges" badgeTests

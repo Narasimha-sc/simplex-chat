@@ -103,6 +103,7 @@ The `oneHandUI` preference (`appPrefs.oneHandUI.state`) controls the layout:
 | `chatModel.userTags` | `ChatModel.userTags` | User-created custom tags |
 | `chatModel.presetTags` | `ChatModel.presetTags` | Map of `PresetTagKind` to count |
 | `chatModel.unreadTags` | `ChatModel.unreadTags` | Map of tag ID to unread count |
+| `chatModel.priorityTags` | `ChatModel.priorityTags` | Map of tag ID to the count of chats with unread high priority items; the list label shows a bell in place of " ●" |
 | `chatModel.chatId` | `ChatModel.chatId` | Currently selected chat ID (highlights row) |
 | `chatModel.currentUser` | `ChatModel.currentUser` | Active user profile |
 | `chatModel.users` | `ChatModel.users` | All user profiles (for UserPicker) |
@@ -144,7 +145,7 @@ The `filteredChats` function (line ~1474) applies filters in this order:
 3. **Active filter:**
    - `PresetTag`: Matches chat type and characteristics (e.g., `CONTACTS` filters `ChatInfo.Direct`, `GROUPS` filters `ChatInfo.Group`).
    - `UserTag`: Matches chats whose `chatTags` contain the tag ID.
-   - `Unread`: Matches `Chat.hasUnread` — a chat marked unread by hand, unread messages as the chat's notification setting counts them, or support chats that need attention (as flagged on the row: unread messages or mentions, or, for moderators, members pending, with unread messages nobody has answered, or with unread mentions) unless the chat is muted to "mute all".
+   - `Unread`: Matches chats with `unreadCount > 0` or `unreadChat == true`.
 
 ### Search Bar
 
@@ -241,7 +242,7 @@ Layout logic:
 
 - **Single tap:** Toggles the tag filter on `chatModel.activeChatTagFilter`.
 - **Long press / right-click (user tags):** Opens dropdown menu with edit/delete/reorder options.
-- **Unread dot:** Shown on tags that have chats with unread messages.
+- **Unread mark:** a bell when a chat of the tag has unread high priority messages, otherwise "●" when a chat of the tag has unread messages that count; muted chats and chats with only silent unread messages leave the tag unmarked.
 
 <a id="TagListView"></a>
 

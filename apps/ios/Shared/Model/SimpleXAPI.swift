@@ -594,9 +594,6 @@ private func processSendMessageCmd(toChatType: ChatType, cmd: ChatCommand) async
     } else {
         r = await chatApiSendCmd(cmd, bgDelay: msgDelay)
         if case let .result(.newChatItems(_, aChatItems)) = r {
-            if let last = aChatItems.last {
-                await MainActor.run { chatModel.upsertSupportChatMember(last.chatInfo) }
-            }
             let cItems = aChatItems.map { $0.chatItem }
             await beginFileUploadTasks(cItems)
             return cItems
@@ -1984,13 +1981,12 @@ func markSupportChatRead(_ groupInfo: GroupInfo, _ member: GroupMember) async {
     }
 }
 
-func apiMarkChatItemsRead(_ im: ItemsModel, _ cInfo: ChatInfo, _ itemIds: [ChatItem.ID], mentionsRead: Int) async {
+func apiMarkChatItemsRead(_ im: ItemsModel, _ cInfo: ChatInfo, _ itemIds: [ChatItem.ID], mentionsRead: Int, silentRead: Int, highPriorityRead: Int) async {
     do {
         let updatedChatInfo = try await apiChatItemsRead(type: cInfo.chatType, id: cInfo.apiId, scope: cInfo.groupChatScope(), itemIds: itemIds)
         await MainActor.run {
             ChatModel.shared.updateChatInfo(updatedChatInfo)
-            ChatModel.shared.upsertSupportChatMember(updatedChatInfo)
-            ChatModel.shared.markChatItemsRead(im, cInfo, itemIds, mentionsRead)
+            ChatModel.shared.markChatItemsRead(im, cInfo, itemIds, mentionsRead, silentRead, highPriorityRead)
         }
     } catch {
         logger.error("apiChatItemsRead error: \(responseError(error))")
@@ -2634,7 +2630,7 @@ class ChatReceiver {
     }
 
     func receiveMsgLoop() async {
-        while self.receiveMessages {
+        while self.receiveMessages && !Task.isCancelled {
             if let msg = await chatRecvMsg() {
                 self._lastMsgTime = .now
                 Task { await TerminalItems.shared.addResult(msg) }
@@ -2784,8 +2780,7 @@ func processReceivedMsg(_ res: ChatEvent) async {
                     if cItem.isActiveReport {
                         m.increaseGroupReportsCounter(cInfo.id)
                     }
-                    m.upsertSupportChatMember(cInfo)
-                } else if cItem.isRcvNew && cInfo.ntfsEnabled(chatItem: cItem) {
+                } else if cInfo.ntfsEnabled(chatItem: cItem) && cInfo.countedForUser(cItem) {
                     m.increaseUnreadCounter(user: user)
                 }
             }
@@ -2832,7 +2827,7 @@ func processReceivedMsg(_ res: ChatEvent) async {
         if !active(user) {
             for item in items {
                 let d = item.deletedChatItem
-                if item.toChatItem == nil && d.chatItem.isRcvNew && d.chatInfo.ntfsEnabled(chatItem: d.chatItem) {
+                if item.toChatItem == nil && d.chatInfo.ntfsEnabled(chatItem: d.chatItem) && d.chatInfo.countedForUser(d.chatItem) {
                     await MainActor.run {
                         m.decreaseUnreadCounter(user: user)
                     }
@@ -2851,7 +2846,6 @@ func processReceivedMsg(_ res: ChatEvent) async {
                 if item.deletedChatItem.chatItem.isActiveReport {
                     m.decreaseGroupReportsCounter(item.deletedChatItem.chatInfo.id)
                 }
-                m.upsertSupportChatMember(item.deletedChatItem.chatInfo)
             }
             if let updatedChatInfo = items.last?.deletedChatItem.chatInfo {
                 m.updateChatInfo(updatedChatInfo)
@@ -2902,7 +2896,7 @@ func processReceivedMsg(_ res: ChatEvent) async {
     case let .joinedGroupMemberConnecting(user, groupInfo, _, member):
         if active(user) {
             await MainActor.run {
-                _ = m.upsertGroupMember(groupInfo, m.withLoadedSupportChat(member))
+                _ = m.upsertGroupMember(groupInfo, member)
             }
         }
     case let .memberAcceptedByOther(user, groupInfo, _, member):
@@ -2965,7 +2959,7 @@ func processReceivedMsg(_ res: ChatEvent) async {
     case let .joinedGroupMember(user, groupInfo, member):
         if active(user) {
             await MainActor.run {
-                _ = m.upsertGroupMember(groupInfo, m.withLoadedSupportChat(member))
+                _ = m.upsertGroupMember(groupInfo, member)
             }
         }
     case let .connectedToGroupMember(user, groupInfo, member, memberContact):
@@ -3303,19 +3297,21 @@ func chatItemUpdate(_ user: any UserLike, _ update: AChatItemUpdate) async {
     let cInfo = update.chatInfo
     let cItem = update.chatItem
     let prevItem = update.prevChatItem
+    var notify = cItem.isRaised(from: prevItem) || cItem.isAsNew(from: prevItem)
     if active(user) {
         if await MainActor.run(body: { m.applyChatItemUpdate(cInfo, cItem, prevItem) }) {
-            if cItem.showNotification {
-                NtfManager.shared.notifyMessageReceived(user, cInfo, cItem)
-            }
+            notify = true
         }
     } else {
-        let change = unreadCountChange(prevItem, cItem) { $0.isRcvNew && cInfo.ntfsEnabled(chatItem: $0) }
+        let change = update.userUnreadChange
         if change > 0 {
             await MainActor.run { m.increaseUnreadCounter(user: user) }
         } else if change < 0 {
             await MainActor.run { m.decreaseUnreadCounter(user: user) }
         }
+    }
+    if notify && cItem.showNotification {
+        NtfManager.shared.notifyMessageReceived(user, cInfo, cItem)
     }
 }
 

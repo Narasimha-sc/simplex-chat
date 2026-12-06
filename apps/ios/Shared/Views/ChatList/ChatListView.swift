@@ -696,7 +696,7 @@ struct ChatListView: View {
             switch chatTagsModel.activeFilter {
             case let .presetTag(tag): presetTagMatchesChat(tag, chat.chatInfo, chat.chatStats)
             case let .userTag(tag): chat.chatInfo.chatTags?.contains(tag.chatTagId) == true
-            case .unread: chat.hasUnread
+            case .unread: chat.unreadTag != .read
             case .none: true
             }
         }
@@ -909,23 +909,14 @@ struct ChatListSearchBar: View {
 
     private func toggleFilterButton() -> some View {
         let showUnread = chatTagsModel.activeFilter == .unread
-        let currentUserUnread = m.users.contains { $0.user.activeUser && $0.unreadCount > 0 }
-        let highlight = showUnread || currentUserUnread
-        let symbol = if showUnread {
-            "line.3.horizontal.decrease.circle.fill"
-        } else if currentUserUnread {
-            "line.3.horizontal.decrease.circle"
-        } else {
-            "line.3.horizontal.decrease"
-        }
         return ZStack {
             Color.clear
                 .frame(width: 22, height: 22)
-            Image(systemName: symbol)
+            Image(systemName: showUnread ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
                 .resizable()
                 .scaledToFit()
-                .foregroundColor(highlight ? theme.colors.primary : theme.colors.secondary)
-                .frame(width: highlight ? 22 : 16, height: highlight ? 22 : 16)
+                .foregroundColor(showUnread ? theme.colors.primary : theme.colors.secondary)
+                .frame(width: showUnread ? 22 : 16, height: showUnread ? 22 : 16)
                 .onTapGesture {
                     if chatTagsModel.activeFilter == .unread {
                         chatTagsModel.activeFilter = nil
@@ -1066,7 +1057,9 @@ struct TagsView: View {
                             .foregroundColor(color)
                     }
                     ZStack {
-                        let badge = Text(verbatim: (chatTagsModel.unreadTags[tag.chatTagId] ?? 0) > 0 ? " ●" : "").font(.footnote)
+                        let priority = (chatTagsModel.priorityTags[tag.chatTagId] ?? 0) > 0
+                        let unread = (chatTagsModel.unreadTags[tag.chatTagId] ?? 0) > 0
+                        let badge = (priority ? Text(verbatim: " ") + Text(Image(systemName: "bell.fill")) : Text(verbatim: unread ? " ●" : "")).font(.footnote)
                         (Text(tag.chatTagText).fontWeight(.semibold) + badge).foregroundColor(.clear)
                         Text(tag.chatTagText).fontWeight(current ? .semibold : .regular).foregroundColor(color) + badge.foregroundColor(theme.colors.primary)
                     }
@@ -1291,5 +1284,21 @@ struct ChatListView_Previews: PreviewProvider {
             ChatListView(activeUserPickerSheet: $userPickerSheet)
                 .environmentObject(ChatModel())
         }
+    }
+}
+
+struct TagsView_Previews: PreviewProvider {
+    static var previews: some View {
+        let tagsModel = ChatTagsModel()
+        tagsModel.userTags = [
+            ChatTag(chatTagId: 1, chatTagText: "Ops", chatTagEmoji: nil),
+            ChatTag(chatTagId: 2, chatTagText: "Dev", chatTagEmoji: nil),
+            ChatTag(chatTagId: 4, chatTagText: "Bots", chatTagEmoji: nil)
+        ]
+        tagsModel.unreadTags = [1: 1, 2: 1]
+        tagsModel.priorityTags = [1: 1]
+        return ScrollView([.horizontal], showsIndicators: false) { TagsView(parentSheet: .constant(nil), searchText: .constant("")) }
+            .padding()
+            .environmentObject(tagsModel)
     }
 }

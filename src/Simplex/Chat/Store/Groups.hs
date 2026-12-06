@@ -238,6 +238,7 @@ import qualified Data.Text as T
 import Data.Time.Clock (NominalDiffTime, UTCTime (..), addUTCTime, getCurrentTime)
 import Data.Text.Encoding (encodeUtf8)
 import Simplex.Chat.Badges (BadgeProof, BadgeRow, ProofPresHeader, acceptedBadge, badgeProofToRow, badgeToRow, sameBadgeProof, verifyBadge)
+import Simplex.Chat.Delivery (DeliveryJobStatus (..), DeliveryTaskStatus (..), DeliveryWorkerScope (..))
 import Simplex.Chat.Names (SimplexDomainClaim (..), mkDomainClaim)
 import Simplex.Chat.Messages
 import Simplex.Chat.Operators
@@ -1369,12 +1370,20 @@ getGroupMembersForExpiration db cxt user@User {userId, userContactId} GroupInfo 
           <> [sql|
                 WHERE m.group_id = ? AND m.user_id = ? AND (m.contact_id IS NULL OR m.contact_id != ?)
                   AND m.member_status IN (?, ?, ?, ?)
-                  AND m.group_member_id NOT IN (
-                    SELECT DISTINCT group_member_id FROM chat_items
+                  AND m.removed_at IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM chat_items i WHERE i.group_member_id = m.group_member_id)
+                  AND NOT EXISTS (
+                    SELECT 1 FROM delivery_tasks t
+                    WHERE t.sender_group_member_id = m.group_member_id AND t.failed = 0 AND t.task_status = ?
+                  )
+                  AND NOT EXISTS (
+                    SELECT 1 FROM delivery_jobs j
+                    WHERE j.group_id = m.group_id AND j.worker_scope IN (?, ?) AND j.failed = 0 AND j.job_status = ?
+                      AND ',' || j.sender_group_member_ids || ',' LIKE '%,' || m.group_member_id || ',%'
                   )
               |]
       )
-      (groupId, userId, userContactId, GSMemRemoved, GSMemLeft, GSMemGroupDeleted, GSMemUnknown)
+      ((groupId, userId, userContactId, GSMemRemoved, GSMemLeft, GSMemGroupDeleted, GSMemUnknown) :. (DTSNew, DWSGroup, DWSMemberSupport, DJSPending))
 
 getRemovedMembersToCleanup :: DB.Connection -> StoreCxt -> User -> UTCTime -> IO [GroupMember]
 getRemovedMembersToCleanup db cxt user@User {userId} cutoffTs = do
@@ -2335,7 +2344,7 @@ updatePreparedRelayedGroup db cxt user@User {userId} gInfo cReq cReqHash incogni
   getGroupInfoKeys db cxt user (groupId' gInfo)
 
 updatePublicMemberCount :: DB.Connection -> StoreCxt -> User -> GroupInfo -> ExceptT StoreError IO GroupInfo
-updatePublicMemberCount db cxt user@User {userId} GroupInfo {groupId} = do
+updatePublicMemberCount db cxt user GroupInfo {groupId} = do
   liftIO $ do
     totalCount <- fromMaybe 0 <$> maybeFirstRow fromOnly
       (DB.query db "SELECT summary_current_members_count FROM groups WHERE group_id = ?" (Only groupId))
@@ -2343,11 +2352,11 @@ updatePublicMemberCount db cxt user@User {userId} GroupInfo {groupId} = do
       (DB.query
         db
 #if defined(dbPostgres)
-        "SELECT COUNT(1) FROM group_members WHERE user_id = ? AND group_id = ? AND member_role = ? AND is_current_member(member_status)"
+        "SELECT COUNT(1) FROM group_members WHERE group_id = ? AND member_role = ? AND is_current_member(member_status)"
 #else
-        "SELECT COUNT(1) FROM group_members m JOIN group_member_status_predicates sp ON m.member_status = sp.member_status WHERE m.user_id = ? AND m.group_id = ? AND m.member_role = ? AND sp.current_member = 1"
+        "SELECT COUNT(1) FROM group_members m JOIN group_member_status_predicates sp ON m.member_status = sp.member_status WHERE m.group_id = ? AND m.member_role = ? AND sp.current_member = 1"
 #endif
-        (userId, groupId, GRRelay))
+        (groupId, GRRelay))
     let publicCount = max 0 (totalCount - relayCount) :: Int64
     currentTs <- getCurrentTime
     DB.execute db "UPDATE groups SET public_member_count = ?, updated_at = ? WHERE group_id = ?" (publicCount, currentTs, groupId)

@@ -533,7 +533,8 @@ CREATE TABLE chat_items(
   fwd_from_group_link BLOB,
   fwd_from_public_group_id BLOB,
   fwd_from_member_id BLOB,
-  fwd_from_shared_msg_id BLOB
+  fwd_from_shared_msg_id BLOB,
+  item_priority INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 CREATE TABLE chat_item_messages(
   chat_item_id INTEGER NOT NULL REFERENCES chat_items ON DELETE CASCADE,
@@ -794,6 +795,8 @@ CREATE TABLE delivery_tasks(
   failed INTEGER DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT(datetime('now')),
   updated_at TEXT NOT NULL DEFAULT(datetime('now'))
+  ,
+  update_notification INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 CREATE TABLE delivery_jobs(
   delivery_job_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1185,6 +1188,10 @@ CREATE INDEX idx_group_snd_item_statuses_chat_item_id ON group_snd_item_statuses
 );
 CREATE INDEX idx_group_snd_item_statuses_group_member_id ON group_snd_item_statuses(
   group_member_id
+);
+CREATE INDEX idx_chat_items_user_id_item_status ON chat_items(
+  user_id,
+  item_status
 );
 CREATE INDEX idx_contacts_contact_group_member_id ON contacts(
   contact_group_member_id
@@ -1595,23 +1602,21 @@ CREATE INDEX idx_badge_store_receipts_user ON badge_store_receipts(user_id);
 CREATE UNIQUE INDEX idx_badge_purchases_store_receipt ON badge_purchases(
   badge_store_receipt_id
 );
-CREATE INDEX idx_group_members_user_id_member_role ON group_members(
-  user_id,
-  member_role,
-  group_id
-);
-CREATE INDEX idx_group_members_group_id_contact_id ON group_members(
-  group_id,
-  contact_id
-) WHERE contact_id IS NOT NULL;
-CREATE INDEX idx_chat_items_user_id_item_status ON chat_items(
+CREATE UNIQUE INDEX idx_link_notices_link_hash ON link_notices(link_hash);
+CREATE INDEX idx_chat_items_contacts_silent ON chat_items(
   user_id,
   item_status,
   contact_id,
+  item_priority
+) WHERE item_priority < 0 AND contact_id IS NOT NULL;
+CREATE INDEX idx_chat_items_groups_priority ON chat_items(
+  user_id,
+  item_status,
   group_id,
-  user_mention
-);
-CREATE UNIQUE INDEX idx_link_notices_link_hash ON link_notices(link_hash);
+  group_scope_tag,
+  group_scope_group_member_id,
+  item_priority
+) WHERE item_priority <> 0 AND group_id IS NOT NULL;
 CREATE TRIGGER on_group_members_insert_update_summary
 AFTER INSERT ON group_members
 FOR EACH ROW

@@ -164,7 +164,7 @@ Horizontal scrolling tab bar below the navigation bar. Tabs:
 | Tab | Filter | Shows |
 |-----|--------|-------|
 | All | `nil` | All conversations |
-| Unread | `.unread` | Conversations with unread messages, or support chats that need attention (as flagged on the row: unread messages or mentions, or, for moderators, members pending, with unread messages nobody has answered, or with unread mentions) unless muted to "mute all" |
+| Unread | `.unread` | Conversations with unread messages |
 | Favorites | `.presetTag(.favorites)` | Favorited conversations |
 | Groups | `.presetTag(.groups)` | Group conversations |
 | Contacts | `.presetTag(.contacts)` | Direct conversations |
@@ -188,6 +188,7 @@ class ChatTagsModel: ObservableObject {
     @Published var activeFilter: ActiveFilter? = nil
     @Published var presetTags: [PresetTag: Int] = [:]   // count per preset tag
     @Published var unreadTags: [Int64: Int] = [:]        // unread count per user tag
+    @Published var priorityTags: [Int64: Int] = [:]      // count of chats with unread high priority items per user tag
 }
 ```
 

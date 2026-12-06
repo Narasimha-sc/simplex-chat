@@ -152,14 +152,16 @@ skipComparisonForDownMigrations =
     -- group_domain is removed
     "20260603_simplex_name",
     "20261018_autoincrement_ids",
-    "20261101_chat_items_unread_index"
+    "20261124_chat_list_indexes"
   ]
 
 getSchema :: FilePath -> FilePath -> IO String
 getSchema dbPath schemaPath = do
   void $ readCreateProcess (shell $ "sqlite3 " <> dbPath <> " '.schema --indent' > " <> schemaPath) ""
-  sch <- readFile schemaPath
-  sch `deepseq` pure sch
+  -- sqlite3 versions differ in breaking lines before AND
+  sch <- T.replace " \n    AND " " AND " <$> T.readFile schemaPath
+  T.writeFile schemaPath sch
+  pure $ T.unpack sch
 
 getLintFKeyIndexes :: FilePath -> FilePath -> IO String
 getLintFKeyIndexes dbPath lintPath = do

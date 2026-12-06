@@ -193,25 +193,36 @@ class ChatTagsModel: ObservableObject {
     @Published var activeFilter: ActiveFilter? = nil
     @Published var presetTags: [PresetTag:Int] = [:]
     @Published var unreadTags: [Int64:Int] = [:]
+    @Published var priorityTags: [Int64:Int] = [:]
+
+    private func tagCounts(_ unreadTag: UnreadTag) -> [ReferenceWritableKeyPath<ChatTagsModel, [Int64:Int]>] {
+        switch unreadTag {
+        case .read: []
+        case .unread: [\.unreadTags]
+        case .highPriority: [\.unreadTags, \.priorityTags]
+        }
+    }
 
     func updateChatTags(_ chats: [Chat]) {
         let tm = ChatTagsModel.shared
         var newPresetTags: [PresetTag:Int] = [:]
-        var newUnreadTags: [Int64:Int] = [:]
+        var newTagCounts: [UnreadTag:[Int64:Int]] = [:]
         for chat in chats {
             for tag in PresetTag.allCases {
                 if presetTagMatchesChat(tag, chat.chatInfo, chat.chatStats) {
                     newPresetTags[tag] = (newPresetTags[tag] ?? 0) + 1
                 }
             }
-            if chat.unreadTag, let tags = chat.chatInfo.chatTags {
+            if chat.unreadTag != .read, let tags = chat.chatInfo.chatTags {
                 for tag in tags {
-                    newUnreadTags[tag] = (newUnreadTags[tag] ?? 0) + 1
+                    newTagCounts[chat.unreadTag, default: [:]][tag, default: 0] += 1
                 }
             }
         }
         presetTags = newPresetTags
-        unreadTags = newUnreadTags
+        let highPriorityTags = newTagCounts[.highPriority] ?? [:]
+        unreadTags = (newTagCounts[.unread] ?? [:]).merging(highPriorityTags, uniquingKeysWith: +)
+        priorityTags = highPriorityTags
         clearActiveChatFilterIfNeeded()
     }
 
@@ -249,27 +260,32 @@ class ChatTagsModel: ObservableObject {
     }
 
     func markChatTagRead(_ chat: Chat) -> Void {
-        if chat.unreadTag, let tags = chat.chatInfo.chatTags {
-            decTagsReadCount(tags)
+        if let tags = chat.chatInfo.chatTags {
+            for counts in tagCounts(chat.unreadTag) {
+                decTagsReadCount(counts, tags)
+            }
         }
     }
 
-    func updateChatTagRead(_ chat: Chat, wasUnread: Bool) -> Void {
+    func updateChatTagRead(_ chat: Chat, wasUnread: UnreadTag) -> Void {
         guard let tags = chat.chatInfo.chatTags else { return }
         let nowUnread = chat.unreadTag
-        if nowUnread && !wasUnread {
-            for tag in tags {
-                unreadTags[tag] = (unreadTags[tag] ?? 0) + 1
+        if nowUnread != wasUnread {
+            for counts in tagCounts(wasUnread) {
+                decTagsReadCount(counts, tags)
             }
-        } else if !nowUnread && wasUnread {
-            decTagsReadCount(tags)
+            for counts in tagCounts(nowUnread) {
+                for tag in tags {
+                    self[keyPath: counts][tag] = (self[keyPath: counts][tag] ?? 0) + 1
+                }
+            }
         }
     }
 
-    func decTagsReadCount(_ tags: [Int64]) -> Void {
+    func decTagsReadCount(_ counts: ReferenceWritableKeyPath<ChatTagsModel, [Int64:Int]>, _ tags: [Int64]) -> Void {
         for tag in tags {
-            if let count = unreadTags[tag] {
-                unreadTags[tag] = max(0, count - 1)
+            if let count = self[keyPath: counts][tag] {
+                self[keyPath: counts][tag] = max(0, count - 1)
             }
         }
     }
@@ -625,14 +641,12 @@ final class ChatModel: ObservableObject {
     // Spec: spec/state.md#updateChatInfo
     func updateChatInfo(_ cInfo: ChatInfo) {
         if let i = getChatIndex(cInfo.id) {
-            let wasUnread = chats[i].hasUnread
             if case let .group(groupInfo, groupChatScope) = cInfo, groupChatScope != nil {
                 chats[i].chatInfo = .group(groupInfo: groupInfo, groupChatScope: nil)
             } else {
                 chats[i].chatInfo = cInfo
             }
             chats[i].created = Date.now
-            if chats[i].hasUnread != wasUnread { objectWillChange.send() }
         }
     }
 
@@ -718,22 +732,9 @@ final class ChatModel: ObservableObject {
         if let i = getChatIndex(cInfo.id) {
             // update preview
             if cInfo.groupChatScope() == nil || cInfo.groupInfo?.membership.memberPending ?? false {
-                chats[i].chatItems = switch cInfo {
-                case .group:
-                    if let currentPreviewItem = chats[i].chatItems.first {
-                        if cItem.meta.itemTs >= currentPreviewItem.meta.itemTs {
-                            [cItem]
-                        } else {
-                            [currentPreviewItem]
-                        }
-                    } else {
-                        [cItem]
-                    }
-                default:
-                    [cItem]
-                }
+                chats[i].chatItems = previewItems(cInfo, chats[i].chatItems, cItem)
                 if case .rcvNew = cItem.meta.itemStatus {
-                    unreadCollector.changeUnreadCounter(cInfo.id, by: 1, unreadMentions: cItem.meta.userMention ? 1 : 0)
+                    unreadCollector.changeUnreadCounter(cInfo.id, by: 1, unreadMentions: cItem.meta.userMention ? 1 : 0, unreadSilent: cItem.meta.silent ? 1 : 0, unreadHighPriority: cItem.meta.highPriority ? 1 : 0)
                 }
             }
             // pop chat
@@ -748,6 +749,23 @@ final class ChatModel: ObservableObject {
         // add to current scope
         if let ciIM = getCIItemsModel(cInfo, cItem) {
             _ = _upsertChatItem(ciIM, cInfo, cItem)
+        }
+    }
+
+    private func previewItems(_ cInfo: ChatInfo, _ chatItems: [ChatItem], _ cItem: ChatItem) -> [ChatItem] {
+        switch cInfo {
+        case .group:
+            if let currentPreviewItem = chatItems.first {
+                if cItem.meta.itemTs >= currentPreviewItem.meta.itemTs {
+                    [cItem]
+                } else {
+                    [currentPreviewItem]
+                }
+            } else {
+                [cItem]
+            }
+        default:
+            [cItem]
         }
     }
 
@@ -803,15 +821,22 @@ final class ChatModel: ObservableObject {
 
     func applyChatItemUpdate(_ cInfo: ChatInfo, _ cItem: ChatItem, _ prevItem: ChatItem) -> Bool {
         var chatAdded = false
+        let asNew = cItem.isAsNew(from: prevItem)
         if cInfo.groupChatScope() == nil {
-            if let chat = getChat(cInfo.id) {
-                if chat.chatItems.last?.id == cItem.id {
+            if let i = getChatIndex(cInfo.id) {
+                let chat = chats[i]
+                if asNew {
+                    chat.chatItems = previewItems(cInfo, chat.chatItems, cItem)
+                    popChatCollector.throttlePopChat(cInfo.id, currentPosition: i)
+                } else if chat.chatItems.last?.id == cItem.id {
                     chat.chatItems = [cItem]
                 }
                 let unread = unreadCountChange(prevItem, cItem) { $0.isRcvNew }
                 let mentions = unreadCountChange(prevItem, cItem) { $0.isRcvNew && $0.meta.userMention }
-                if unread != 0 || mentions != 0 {
-                    unreadCollector.changeUnreadCounter(cInfo.id, by: unread, unreadMentions: mentions)
+                let silent = unreadCountChange(prevItem, cItem) { $0.isRcvNew && $0.meta.silent }
+                let highPriority = unreadCountChange(prevItem, cItem) { $0.isRcvNew && $0.meta.highPriority }
+                if unread != 0 || mentions != 0 || silent != 0 || highPriority != 0 {
+                    unreadCollector.changeUnreadCounter(cInfo.id, by: unread, unreadMentions: mentions, unreadSilent: silent, unreadHighPriority: highPriority)
                 }
             } else {
                 addChat(Chat(chatInfo: cInfo, chatItems: [cItem]))
@@ -821,8 +846,17 @@ final class ChatModel: ObservableObject {
                 VoiceItemState.stopVoiceInChatView(cInfo, cItem)
             }
         }
-        if let ciIM = getCIItemsModel(cInfo, cItem), let i = getChatItemIndex(ciIM, cItem) {
-            _replaceChatItem(ciIM, at: i, with: cItem)
+        if let ciIM = getCIItemsModel(cInfo, cItem) {
+            let i = getChatItemIndex(ciIM, cItem)
+            if asNew {
+                if let i {
+                    let item = ciIM.reversedChatItems.remove(at: i)
+                    ciIM.chatState.itemsRemoved([(item.id, i, item.isRcvNew)], ciIM.reversedChatItems.reversed())
+                }
+                _ = _upsertChatItem(ciIM, cInfo, cItem)
+            } else if let i {
+                _replaceChatItem(ciIM, at: i, with: cItem)
+            }
         }
         return chatAdded
     }
@@ -880,7 +914,7 @@ final class ChatModel: ObservableObject {
         // update chat list
         if cInfo.groupChatScope() == nil {
             if cItem.isRcvNew {
-                unreadCollector.changeUnreadCounter(cInfo.id, by: -1, unreadMentions: cItem.meta.userMention ? -1 : 0)
+                unreadCollector.changeUnreadCounter(cInfo.id, by: -1, unreadMentions: cItem.meta.userMention ? -1 : 0, unreadSilent: cItem.meta.silent ? -1 : 0, unreadHighPriority: cItem.meta.highPriority ? -1 : 0)
             }
             // update previews
             if let chat = getChat(cInfo.id) {
@@ -915,7 +949,7 @@ final class ChatModel: ObservableObject {
                     let item = im.reversedChatItems[i]
                     if isRemovedMemberItem(item) {
                         if item.isRcvNew {
-                            unreadCollector.changeUnreadCounter(groupInfo.id, by: -1, unreadMentions: item.meta.userMention ? -1 : 0)
+                            unreadCollector.changeUnreadCounter(groupInfo.id, by: -1, unreadMentions: item.meta.userMention ? -1 : 0, unreadSilent: item.meta.silent ? -1 : 0, unreadHighPriority: item.meta.highPriority ? -1 : 0)
                         }
                         if item.isActiveReport {
                             decreaseGroupReportsCounter(groupInfo.id)
@@ -1033,7 +1067,7 @@ final class ChatModel: ObservableObject {
     func markAllChatItemsRead(_ chatIM: ItemsModel, _ cInfo: ChatInfo) {
         // update preview
         _updateChat(cInfo.id) { chat in
-            self.changeUserUnreadCounter(before: chat.userUnreadCount, after: 0)
+            self.decreaseUnreadCounter(user: self.currentUser!, chat: chat)
             ChatTagsModel.shared.markChatTagRead(chat)
             chat.chatStats = ChatStats()
         }
@@ -1058,7 +1092,7 @@ final class ChatModel: ObservableObject {
     func clearChat(_ cInfo: ChatInfo) {
         // clear preview
         if let chat = getChat(cInfo.id) {
-            self.changeUserUnreadCounter(before: chat.userUnreadCount, after: 0)
+            self.decreaseUnreadCounter(user: self.currentUser!, chat: chat)
             chat.chatItems = []
             ChatTagsModel.shared.markChatTagRead(chat)
             chat.chatStats = ChatStats()
@@ -1071,7 +1105,7 @@ final class ChatModel: ObservableObject {
         }
     }
 
-    func markChatItemsRead(_ chatIM: ItemsModel, _ cInfo: ChatInfo, _ itemIds: [ChatItem.ID], _ mentionsRead: Int) {
+    func markChatItemsRead(_ chatIM: ItemsModel, _ cInfo: ChatInfo, _ itemIds: [ChatItem.ID], _ mentionsRead: Int, _ silentRead: Int, _ highPriorityRead: Int) {
         if self.chatId == cInfo.id {
             var unreadItemIds: Set<ChatItem.ID> = []
             var i = 0
@@ -1087,7 +1121,7 @@ final class ChatModel: ObservableObject {
             }
             chatIM.chatState.itemsRead(unreadItemIds, chatIM.reversedChatItems.reversed())
         }
-        self.unreadCollector.changeUnreadCounter(cInfo.id, by: -itemIds.count, unreadMentions: -mentionsRead)
+        self.unreadCollector.changeUnreadCounter(cInfo.id, by: -itemIds.count, unreadMentions: -mentionsRead, unreadSilent: -silentRead, unreadHighPriority: -highPriorityRead)
     }
 
     private let unreadCollector = UnreadCollector()
@@ -1095,16 +1129,16 @@ final class ChatModel: ObservableObject {
     class UnreadCollector {
         private let subject = PassthroughSubject<Void, Never>()
         private var bag = Set<AnyCancellable>()
-        private var unreadCounts: [ChatId: (unread: Int, mentions: Int)] = [:]
+        private var unreadCounts: [ChatId: (unread: Int, mentions: Int, silent: Int, highPriority: Int)] = [:]
 
         init() {
             subject
                 .debounce(for: 1, scheduler: DispatchQueue.main)
                 .sink {
                     let m = ChatModel.shared
-                    for (chatId, (unread, mentions)) in self.unreadCounts {
-                        if unread != 0 || mentions != 0, let i = m.getChatIndex(chatId) {
-                            m.changeUnreadCounter(i, by: unread, unreadMentions: mentions)
+                    for (chatId, (unread, mentions, silent, highPriority)) in self.unreadCounts {
+                        if unread != 0 || mentions != 0 || silent != 0 || highPriority != 0, let i = m.getChatIndex(chatId) {
+                            m.changeUnreadCounter(i, by: unread, unreadMentions: mentions, unreadSilent: silent, unreadHighPriority: highPriority)
                         }
                     }
                     self.unreadCounts = [:]
@@ -1112,9 +1146,9 @@ final class ChatModel: ObservableObject {
                 .store(in: &bag)
         }
 
-        func changeUnreadCounter(_ chatId: ChatId, by count: Int, unreadMentions: Int) {
-            let (unread, mentions) = self.unreadCounts[chatId] ?? (0, 0)
-            self.unreadCounts[chatId] = (unread + count, mentions + unreadMentions)
+        func changeUnreadCounter(_ chatId: ChatId, by count: Int, unreadMentions: Int, unreadSilent: Int, unreadHighPriority: Int) {
+            let (unread, mentions, silent, highPriority) = self.unreadCounts[chatId] ?? (0, 0, 0, 0)
+            self.unreadCounts[chatId] = (unread + count, mentions + unreadMentions, silent + unreadSilent, highPriority + unreadHighPriority)
             subject.send()
         }
     }
@@ -1192,28 +1226,30 @@ final class ChatModel: ObservableObject {
         }
     }
 
-    func changeUnreadCounter(_ chatIndex: Int, by count: Int, unreadMentions: Int) {
+    func changeUnreadCounter(_ chatIndex: Int, by count: Int, unreadMentions: Int, unreadSilent: Int, unreadHighPriority: Int) {
         let wasUnread = chats[chatIndex].unreadTag
-        let userUnreadBefore = chats[chatIndex].userUnreadCount
         let stats = chats[chatIndex].chatStats
         chats[chatIndex].chatStats.unreadCount = stats.unreadCount + count
         chats[chatIndex].chatStats.unreadMentions = stats.unreadMentions + unreadMentions
+        chats[chatIndex].chatStats.unreadSilent = stats.unreadSilent + unreadSilent
+        chats[chatIndex].chatStats.unreadHighPriority = stats.unreadHighPriority + unreadHighPriority
         ChatTagsModel.shared.updateChatTagRead(chats[chatIndex], wasUnread: wasUnread)
-        changeUserUnreadCounter(before: userUnreadBefore, after: chats[chatIndex].userUnreadCount)
-    }
-
-    func changeUserUnreadCounter(before: Int, after: Int) {
-        if before != after, let user = currentUser {
-            changeUnreadCounter(user: user, by: after - before)
-        }
+        changeUnreadCounter(user: currentUser!, by: chats[chatIndex].chatInfo.countedForUser(unreadCount: count, unreadSilent: unreadSilent))
     }
 
     func increaseUnreadCounter(user: any UserLike) {
         changeUnreadCounter(user: user, by: 1)
     }
 
-    func decreaseUnreadCounter(user: any UserLike) {
-        changeUnreadCounter(user: user, by: -1)
+    func decreaseUnreadCounter(user: any UserLike, chat: Chat) {
+        let by = chat.chatInfo.chatSettings?.enableNtfs == .mentions
+                ? chat.chatStats.unreadMentions
+                : chat.chatInfo.countedForUser(unreadCount: chat.chatStats.unreadCount, unreadSilent: chat.chatStats.unreadSilent)
+        decreaseUnreadCounter(user: user, by: by)
+    }
+
+    func decreaseUnreadCounter(user: any UserLike, by: Int = 1) {
+        changeUnreadCounter(user: user, by: -by)
     }
 
     private func changeUnreadCounter(user: any UserLike, by: Int) {
@@ -1227,7 +1263,11 @@ final class ChatModel: ObservableObject {
     func totalUnreadCountForAllUsers() -> Int {
         var unread: Int = 0
         for chat in chats {
-            unread += chat.userUnreadCount
+            switch chat.chatInfo.chatSettings?.enableNtfs {
+            case .all: unread += chat.chatStats.unreadCount - chat.chatStats.unreadSilent
+            case .mentions: unread += chat.chatStats.unreadMentions
+            default: ()
+            }
         }
         for u in users {
             if !u.user.activeUser {
@@ -1359,7 +1399,6 @@ final class ChatModel: ObservableObject {
             if let i = getChatIndex(id) {
                 let removed = chats.remove(at: i)
                 groupId = removed.chatInfo.groupInfo?.groupId
-                changeUserUnreadCounter(before: removed.userUnreadCount, after: 0)
                 ChatTagsModel.shared.removePresetChatTags(removed.chatInfo, removed.chatStats)
                 removeWallpaperFilesFromChat(removed)
             }
@@ -1373,27 +1412,6 @@ final class ChatModel: ObservableObject {
             }
             membersLoaded = false
         }
-    }
-
-    func upsertSupportChatMember(_ cInfo: ChatInfo) {
-        if case let .group(groupInfo, .memberSupport(member?)?) = cInfo {
-            var m = getGroupMember(member.groupMemberId)?.wrapped ?? member
-            let supportChatAdded = m.supportChat == nil && member.supportChat != nil
-            m.supportChat = member.supportChat
-            m.memberProfile = member.memberProfile
-            _ = upsertGroupMember(groupInfo, m)
-            if supportChatAdded {
-                objectWillChange.send()
-            }
-        }
-    }
-
-    func withLoadedSupportChat(_ member: GroupMember) -> GroupMember {
-        var m = member
-        if let supportChat = getGroupMember(member.groupMemberId)?.wrapped.supportChat {
-            m.supportChat = supportChat
-        }
-        return m
     }
 
     func upsertGroupMember(_ groupInfo: GroupInfo, _ member: GroupMember) -> Bool {
@@ -1464,6 +1482,12 @@ struct NTFContactRequest {
     var chatId: String
 }
 
+enum UnreadTag {
+    case read
+    case unread
+    case highPriority
+}
+
 // Spec: spec/state.md#Chat
 final class Chat: ObservableObject, Identifiable, ChatLike {
     @Published var chatInfo: ChatInfo
@@ -1492,19 +1516,25 @@ final class Chat: ObservableObject, Identifiable, ChatLike {
         )
     }
 
-    var unreadTag: Bool {
+    var unreadTag: UnreadTag {
         switch chatInfo.chatSettings?.enableNtfs {
-        case .all: chatStats.unreadChat || chatStats.unreadCount > 0
-        case .mentions: chatStats.unreadChat || chatStats.unreadMentions > 0
-        default: chatStats.unreadChat
-        }
-    }
-
-    var userUnreadCount: Int {
-        switch chatInfo.chatSettings?.enableNtfs {
-        case .all: chatStats.unreadCount
-        case .mentions: chatStats.unreadMentions
-        default: 0
+        case .all:
+            if chatStats.unreadHighPriority > 0 {
+                .highPriority
+            } else if chatStats.unreadChat || chatStats.unreadCount > chatStats.unreadSilent {
+                .unread
+            } else {
+                .read
+            }
+        case .mentions:
+            if chatStats.unreadHighPriority > 0 {
+                .highPriority
+            } else if chatStats.unreadChat || chatStats.unreadMentions > 0 {
+                .unread
+            } else {
+                .read
+            }
+        default: chatStats.unreadChat ? .unread : .read
         }
     }
 
@@ -1523,8 +1553,6 @@ final class Chat: ObservableObject, Identifiable, ChatLike {
         default: return 0
         }
     }
-
-    var hasUnread: Bool { unreadTag || (chatInfo.chatSettings?.enableNtfs != MsgFilter.none && supportUnreadCount > 0) }
 
     public static var sampleData: Chat = Chat(chatInfo: ChatInfo.sampleData.direct, chatItems: [])
 }
