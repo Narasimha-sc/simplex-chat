@@ -115,6 +115,7 @@ android {
         "lt",
         "nl",
         "pl",
+        "pt",
         "pt-rBR",
         "ro",
         "ru",

@@ -1204,6 +1204,7 @@ object AppearanceScope {
       "lt" to "Lietuvių",
       "nl" to "Nederlands",
       "pl" to "Polski",
+      "pt" to "Português, Portugal",
       "pt-BR" to "Português, Brasil",
       "ro" to "Română",
       "ru" to "Русский",
