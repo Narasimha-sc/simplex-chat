@@ -6,6 +6,16 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 Import-Module (Join-Path $PSScriptRoot 'wingui.psm1')
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class Win {
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+}
+'@
 
 $Evidence = Join-Path $Work 'evidence'
 $Logs = Join-Path $Evidence 'logs'
@@ -18,10 +28,13 @@ function Write-Check([string]$Name, $Value) {
   Add-Content -Encoding utf8 (Join-Path $Evidence 'checks.txt') "$Name = $Value"
 }
 
-function Get-WindowTitles {
+function Get-TopWindows {
   $all = [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
     [System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
-  @($all | ForEach-Object { $_.Current.Name } | Where-Object { $_ }) -join ' | '
+  @($all | ForEach-Object {
+    $p = Get-Process -Id $_.Current.ProcessId -ErrorAction SilentlyContinue
+    [pscustomobject]@{ Name = $_.Current.Name; Process = $(if ($p) { $p.ProcessName } else { '?' }); Handle = $_.Current.NativeWindowHandle; Element = $_ }
+  })
 }
 
 function Get-Tree([string]$Path) {
@@ -30,36 +43,91 @@ function Get-Tree([string]$Path) {
     Select-Object -First 40 | ForEach-Object { $_.FullName.Substring($Path.Length) }) -join ', '
 }
 
+function Find-SimplexData {
+  @(Get-ChildItem C:\Users -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object {
+    $d = Join-Path $_.FullName 'AppData\Roaming\SimpleX'
+    if (Test-Path -LiteralPath $d) { "$d [$(@(Get-ChildItem -LiteralPath $d -Force).Count) entries]" }
+  }) -join '; '
+}
+
 function New-TestUser([string]$Name, [bool]$Admin) {
-  $password = ConvertTo-SecureString ('Aa1!' + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
+  $plain = 'Aa1!' + [guid]::NewGuid().ToString('N')
+  $password = ConvertTo-SecureString $plain -AsPlainText -Force
   New-LocalUser -Name $Name -Password $password -PasswordNeverExpires -AccountNeverExpires | Out-Null
   Add-LocalGroupMember -Group 'Users' -Member $Name
   if ($Admin) { Add-LocalGroupMember -Group 'Administrators' -Member $Name }
-  New-Object System.Management.Automation.PSCredential (".\$Name", $password)
+  $password
+}
+
+# Starts a process as the user with the user's own profile folders in its environment,
+# as Explorer would; Start-Process -Credential would pass the runner account's APPDATA and TEMP.
+function Start-AsUser([string]$Name, $Password, [string]$File, [string]$Arguments, [string]$UserHome) {
+  $psi = New-Object System.Diagnostics.ProcessStartInfo
+  $psi.FileName = $File
+  $psi.Arguments = $Arguments
+  $psi.UserName = $Name
+  $psi.Domain = $env:COMPUTERNAME
+  $psi.Password = $Password
+  $psi.LoadUserProfile = $true
+  $psi.UseShellExecute = $false
+  $psi.WorkingDirectory = $(if ($UserHome) { $UserHome } else { 'C:\' })
+  if ($UserHome) {
+    $psi.Environment['USERPROFILE'] = $UserHome
+    $psi.Environment['HOMEPATH'] = $UserHome.Substring(2)
+    $psi.Environment['USERNAME'] = $Name
+    $psi.Environment['APPDATA'] = Join-Path $UserHome 'AppData\Roaming'
+    $psi.Environment['LOCALAPPDATA'] = Join-Path $UserHome 'AppData\Local'
+    $psi.Environment['TEMP'] = Join-Path $UserHome 'AppData\Local\Temp'
+    $psi.Environment['TMP'] = Join-Path $UserHome 'AppData\Local\Temp'
+  }
+  [System.Diagnostics.Process]::Start($psi)
 }
 
 function Test-StartAs([string]$Tag, [string]$Name, [bool]$Admin) {
   Write-Host "=== $Tag ($Name, admin: $Admin)"
-  $usersBefore = @(Get-ChildItem C:\Users -Directory -Force | ForEach-Object { $_.Name })
-  $cred = New-TestUser $Name $Admin
-  $app = Start-Process $Exe -Credential $cred -LoadUserProfile -WorkingDirectory (Split-Path $Exe) -PassThru
-  Start-Sleep -Seconds 60
-  Save-Screenshot "$Tag - 60 s after starting SimpleX"
   Write-Check "$Tag - user name" $Name
   Write-Check "$Tag - administrator" $Admin
-  Write-Check "$Tag - SimpleX process running after 60 s" (-not $app.HasExited)
-  if ($app.HasExited) { Write-Check "$Tag - exit code" $app.ExitCode }
-  Write-Check "$Tag - top-level windows" (Get-WindowTitles)
-  $usersAfter = @(Get-ChildItem C:\Users -Directory -Force | ForEach-Object { $_.Name })
-  Write-Check "$Tag - new folders in C:\Users" ((@($usersAfter | Where-Object { $_ -notin $usersBefore })) -join ', ')
-  $profile = (Get-CimInstance Win32_UserProfile | Where-Object { $_.SID -eq (Get-LocalUser $Name).SID.Value }).LocalPath
-  Write-Check "$Tag - profile path" $profile
-  if ($profile) {
-    Write-Check "$Tag - AppData\Roaming\SimpleX" (Get-Tree (Join-Path $profile 'AppData\Roaming\SimpleX'))
-    Write-Check "$Tag - JNA folders in AppData\Local\Temp" ((@(Get-ChildItem -LiteralPath (Join-Path $profile 'AppData\Local\Temp') -Directory -Force -Filter 'jna*' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name): $(Get-Tree $_.FullName)" })) -join '; ')
+  $password = New-TestUser $Name $Admin
+  $init = Start-AsUser $Name $password 'cmd.exe' '/c exit 0' $null
+  $init.WaitForExit()
+  $userHome = (Get-CimInstance Win32_UserProfile | Where-Object { $_.SID -eq (Get-LocalUser $Name).SID.Value }).LocalPath
+  Write-Check "$Tag - profile path" $userHome
+  $temp = Join-Path $userHome 'AppData\Local\Temp'
+  New-Item -ItemType Directory -Force $temp | Out-Null
+  $envFile = Join-Path $temp 'env.txt'
+  $envDump = Start-AsUser $Name $password 'cmd.exe' "/u /c set > `"$envFile`"" $userHome
+  $envDump.WaitForExit()
+  $envText = Get-Content -LiteralPath $envFile -Encoding Unicode -ErrorAction SilentlyContinue
+  Write-Check "$Tag - environment of the user's processes" ((@($envText | Where-Object { $_ -match '^(USERNAME|USERPROFILE|APPDATA|LOCALAPPDATA|TEMP|TMP)=' })) -join '; ')
+
+  $out = Join-Path $temp 'simplex-out.txt'
+  $app = Start-AsUser $Name $password 'cmd.exe' "/c `"`"$Exe`" > `"$out`" 2>&1`"" $userHome
+  Start-Sleep -Seconds 90
+  $windows = Get-TopWindows
+  Write-Check "$Tag - top-level windows (title [process])" ((@($windows | ForEach-Object { "$($_.Name) [$($_.Process)]" })) -join ' | ')
+  $simplexWindows = @($windows | Where-Object { $_.Process -eq 'SimpleX' })
+  foreach ($w in $simplexWindows) {
+    $h = [IntPtr]$w.Handle
+    [Win]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
+    [Win]::ShowWindow($h, 9) | Out-Null
+    [Win]::SetForegroundWindow($h) | Out-Null
+    [Win]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+    Start-Sleep -Seconds 2
+    Save-Screenshot "$Tag - SimpleX window '$($w.Name)' in front"
   }
+  if (-not $simplexWindows) { Save-Screenshot "$Tag - 90 s after starting SimpleX, no SimpleX window" }
+  $procs = @(Get-CimInstance Win32_Process -Filter "Name='SimpleX.exe'")
+  Write-Check "$Tag - SimpleX processes running after 90 s" $procs.Count
+  foreach ($p in $procs) {
+    $owner = Invoke-CimMethod -InputObject $p -MethodName GetOwner
+    Write-Check "$Tag - SimpleX process $($p.ProcessId) owner" "$($owner.Domain)\$($owner.User)"
+  }
+  Write-Check "$Tag - AppData\Roaming\SimpleX of this user" (Get-Tree (Join-Path $userHome 'AppData\Roaming\SimpleX'))
+  Write-Check "$Tag - SimpleX data folders of all users" (Find-SimplexData)
+  Write-Check "$Tag - JNA folders in the user's Temp" ((@(Get-ChildItem -LiteralPath $temp -Directory -Force -Filter 'jna*' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name): $(Get-Tree $_.FullName)" })) -join '; ')
+  Write-Check "$Tag - SimpleX output" ((@(Get-Content -LiteralPath $out -ErrorAction SilentlyContinue | Select-Object -First 60)) -join ' / ')
+  Copy-Item -LiteralPath $out (Join-Path $Logs "$Tag-simplex-out.txt") -ErrorAction SilentlyContinue
   Get-Process -Name SimpleX -ErrorAction SilentlyContinue | Stop-Process -Force
-  Get-Process | Where-Object { $_.MainWindowTitle -match 'SimpleX|Error' } | Stop-Process -Force -ErrorAction SilentlyContinue
   Start-Sleep -Seconds 3
 }
 
@@ -74,6 +142,7 @@ $log = Join-Path $Logs 'install.log'
 $install = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn', '/l*v', "`"$log`"") -Wait -PassThru
 Write-Check 'install exit code' $install.ExitCode
 Write-Check 'SimpleX.exe version' (Get-Item $Exe).VersionInfo.ProductVersion
+Write-Check 'SimpleX data folders before the users' (Find-SimplexData)
 
 # Cyrillic names built from code points, so the script does not depend on the file encoding
 $cyrUser = -join ([char[]](0x0422, 0x0435, 0x0441, 0x0442))
