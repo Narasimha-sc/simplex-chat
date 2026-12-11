@@ -13,15 +13,14 @@ PA=$!
 nohup $BIN -d $OUT-b/b -p 5226 --user-display-name bob -s "$SRV" > $OUT-b.out 2>&1 &
 PB=$!
 if [ "$MODE" = perf ]; then
-  sudo perf record -k CLOCK_MONOTONIC -F 4999 -e cpu-clock -p $PA,$PB -o $PWD/$OUT.data > $OUT-perf.log 2>&1 &
+  sudo perf record -k CLOCK_MONOTONIC -F 4999 -e cpu-clock -p $PA,$PB -o $PWD/$OUT.data -- sleep 110 > $OUT-perf.log 2>&1 &
   PERF=$!
 fi
 for i in $(seq 1 60); do (ss -ltn | grep -q ':5225 ' && ss -ltn | grep -q ':5226 ') && break; sleep 1; done
 sleep 5
 python3 perf/drive.py $OUT-phases.txt 600 $PA $PB
 if [ "$MODE" = perf ]; then
-  sudo kill -INT $PERF
-  sleep 5
+  wait $PERF || true
   cat $OUT-perf.log
   sudo perf script -i $PWD/$OUT.data -F pid,time,ip > $OUT-samples.txt
   wc -l $OUT-samples.txt
