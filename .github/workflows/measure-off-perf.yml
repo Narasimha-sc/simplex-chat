@@ -43,31 +43,14 @@ jobs:
           test -n "$SRV"
           echo "SRV=$SRV" >> $GITHUB_ENV
 
-      - name: Run clients under the uprobe
-        run: |
-          BIN=$PWD/bin/simplex-chat
-          sudo bpftrace -e "uprobe:$BIN:0x4a8b400 { printf(\"%llu %llu %llu %d\n\", nsecs, arg2, arg3, pid); } uprobe:$BIN:0x4a8b0f0 { @avx = count(); } uprobe:$BIN:0x4a8b280 { @sse = count(); }" > calls.log 2> bpftrace.err &
-          for i in $(seq 1 30); do grep -q Attaching calls.log && break; sleep 1; done
-          head -2 calls.log; cat bpftrace.err
-          echo "start $(python3 -c 'import time;print(time.monotonic_ns())')" > phases.txt
-          mkdir -p a b
-          nohup bin/simplex-chat -d a/a -p 5225 --user-display-name alice -s "$SRV" > a.out 2>&1 &
-          PA=$!
-          nohup bin/simplex-chat -d b/b -p 5226 --user-display-name bob -s "$SRV" > b.out 2>&1 &
-          PB=$!
-          for i in $(seq 1 60); do (ss -ltn | grep -q ':5225 ' && ss -ltn | grep -q ':5226 ') && break; sleep 1; done
-          sleep 5
-          python3 perf/drive.py phases.txt 600 $PA $PB
-          kill $PA $PB
-          sleep 3
-          sudo pkill -INT bpftrace
-          sleep 3
-          tail -5 calls.log
-          cat phases.txt
-          tail -3 a.out b.out
+      - name: Clients without probes (CPU time)
+        run: bash perf/run.sh plain plain
+
+      - name: Clients with probes (calls)
+        run: bash perf/run.sh probe probe
 
       - name: Summarise calls
-        run: python3 perf/summarise.py calls.log phases.txt | tee summary.txt
+        run: python3 perf/summarise.py probe-trace.txt probe-phases.txt plain-phases.txt | tee summary.txt
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -76,11 +59,10 @@ jobs:
           path: |
             summary.txt
             calls-*.txt
-            phases.txt
-            bpftrace.err
+            *-phases.txt
             smp-start.txt
-            a.out
-            b.out
+            *-a.out
+            *-b.out
 
   bench:
     needs: workload
