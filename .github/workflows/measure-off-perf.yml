@@ -35,10 +35,11 @@ jobs:
         run: |
           export SMP_SERVER_CFG_PATH=$PWD/smp/cfg SMP_SERVER_LOG_PATH=$PWD/smp/log
           bin/smp-server init --yes --ip 127.0.0.1 --no-password --disable-store-log | tee smp-init.txt
-          nohup bin/smp-server start > smp-start.txt 2>&1 &
+          sudo -E nohup bin/smp-server start > smp-start.txt 2>&1 &
           for i in $(seq 1 30); do ss -ltn | grep -q ':5223 ' && break; sleep 1; done
-          ss -ltn | grep ':5223 '
-          SRV=$(grep -o 'smp://[^ ]*' smp-init.txt | head -1)
+          ss -ltn | grep ':5223 ' || { cat smp-start.txt; exit 1; }
+          FP=$(grep -o 'smp://[^@]*' smp-init.txt | head -1 | cut -c7-)
+          SRV="smp://$FP@127.0.0.1:5223"
           test -n "$SRV"
           echo "SRV=$SRV" >> $GITHUB_ENV
 
