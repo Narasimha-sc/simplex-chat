@@ -1,0 +1,118 @@
+name: measure-off-perf
+run-name: "measure_off: AVX-512 vs SSE"
+
+on:
+  push:
+    branches: [nd/measure-off-perf]
+
+permissions:
+  contents: read
+
+jobs:
+  workload:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bpftrace > /dev/null
+          pip install -q websockets
+          bpftrace --version
+
+      - name: Download release binaries
+        run: |
+          mkdir -p bin
+          curl -fsSL -o bin/simplex-chat https://github.com/simplex-chat/simplex-chat/releases/download/v7.1.5/simplex-chat-ubuntu-22_04-x86_64
+          curl -fsSL -o bin/smp-server https://github.com/simplex-chat/simplexmq/releases/download/v6.5.0/smp-server-ubuntu-22_04-x86-64
+          chmod +x bin/*
+          echo "85a7ef602f208206103d8c072adb37b575ecc68b42fe68dad8c97afc3e510bf5  bin/simplex-chat" | sha256sum -c
+          test "$(od -A n -t x1 -j $((0x468b400)) -N 12 bin/simplex-chat | tr -d ' \n')" = f30f1efa41544989d4554889
+
+      - name: Start SMP server
+        run: |
+          export SMP_SERVER_CFG_PATH=$PWD/smp/cfg SMP_SERVER_LOG_PATH=$PWD/smp/log
+          bin/smp-server init --yes --ip 127.0.0.1 --no-password --disable-store-log | tee smp-init.txt
+          nohup bin/smp-server start > smp-start.txt 2>&1 &
+          for i in $(seq 1 30); do ss -ltn | grep -q ':5223 ' && break; sleep 1; done
+          ss -ltn | grep ':5223 '
+          SRV=$(grep -o 'smp://[^ ]*' smp-init.txt | head -1)
+          test -n "$SRV"
+          echo "SRV=$SRV" >> $GITHUB_ENV
+
+      - name: Run clients under the uprobe
+        run: |
+          BIN=$PWD/bin/simplex-chat
+          sudo bpftrace -e "uprobe:$BIN:0x4a8b400 { printf(\"%llu %llu %llu %d\n\", nsecs, arg2, arg3, pid); } uprobe:$BIN:0x4a8b0f0 { @avx = count(); } uprobe:$BIN:0x4a8b280 { @sse = count(); }" > calls.log 2> bpftrace.err &
+          for i in $(seq 1 30); do grep -q Attaching calls.log && break; sleep 1; done
+          head -2 calls.log; cat bpftrace.err
+          echo "start $(python3 -c 'import time;print(time.monotonic_ns())')" > phases.txt
+          mkdir -p a b
+          nohup bin/simplex-chat -d a/a -p 5225 --user-display-name alice -s "$SRV" > a.out 2>&1 &
+          PA=$!
+          nohup bin/simplex-chat -d b/b -p 5226 --user-display-name bob -s "$SRV" > b.out 2>&1 &
+          PB=$!
+          for i in $(seq 1 60); do (ss -ltn | grep -q ':5225 ' && ss -ltn | grep -q ':5226 ') && break; sleep 1; done
+          sleep 5
+          python3 perf/drive.py phases.txt 600 $PA $PB
+          kill $PA $PB
+          sleep 3
+          sudo pkill -INT bpftrace
+          sleep 3
+          tail -5 calls.log
+          cat phases.txt
+          tail -3 a.out b.out
+
+      - name: Summarise calls
+        run: python3 perf/summarise.py calls.log phases.txt | tee summary.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: workload
+          path: |
+            summary.txt
+            calls-*.txt
+            phases.txt
+            bpftrace.err
+            smp-start.txt
+            a.out
+            b.out
+
+  bench:
+    needs: workload
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [1, 2, 3, 4, 5, 6]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: workload
+
+      - name: Build benchmark
+        run: |
+          grep -m1 'model name' /proc/cpuinfo
+          grep -m1 flags /proc/cpuinfo | tr ' ' '\n' | grep -E 'avx512(bw|vl)' | tr '\n' ' '; echo
+          curl -fsSL https://hackage.haskell.org/package/text-2.0.2/text-2.0.2.tar.gz | tar xz
+          T=text-2.0.2
+          gcc -O2 -c -I$T/include -D_hs_text_measure_off=mo_shipped -Dhas_avx512_vl_bw=avx_shipped $T/cbits/measure_off.c -o shipped.o
+          gcc -O2 -c -I$T/include -D__STDC_NO_ATOMICS__ -D_hs_text_measure_off=mo_fixed $T/cbits/measure_off.c -o fixed.o
+          gcc -O2 perf/bench.c shipped.o fixed.o -o bench
+
+      - name: Run benchmark
+        run: |
+          {
+            grep -m1 'model name' /proc/cpuinfo
+            for f in calls-all.txt calls-messages.txt; do echo "=== $f"; ./bench $f; done
+          } | tee bench-${{ matrix.runner }}.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-${{ matrix.runner }}
+          path: bench-${{ matrix.runner }}.txt
