@@ -34,7 +34,7 @@ jobs:
       - name: Start SMP server
         run: |
           export SMP_SERVER_CFG_PATH=$PWD/smp/cfg SMP_SERVER_LOG_PATH=$PWD/smp/log
-          bin/smp-server init --yes --ip 127.0.0.1 --no-password --disable-store-log | tee smp-init.txt
+          bin/smp-server init --yes --ip 127.0.0.1 --no-password --disable-store-log --disable-web | tee smp-init.txt
           sudo -E nohup bin/smp-server start > smp-start.txt 2>&1 &
           for i in $(seq 1 30); do ss -ltn | grep -q ':5223 ' && break; sleep 1; done
           ss -ltn | grep ':5223 ' || { cat smp-start.txt; exit 1; }
