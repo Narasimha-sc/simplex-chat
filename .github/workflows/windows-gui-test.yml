@@ -12,7 +12,7 @@ on:
         required: true
         default: all
         type: choice
-        options: [all, everything, uninstall-desktop, update-desktop, update-same-build, default-folder, profile-folder, appdata-folder, start-users]
+        options: [all, everything, uninstall-desktop, update-desktop, update-same-build, default-folder, profile-folder, appdata-folder, start-users, start-users-cyrillic-dir]
       label:
         description: "Free text shown in the run name"
         required: false
@@ -76,17 +76,17 @@ jobs:
           path: C:\msitest\artifact
 
       - name: Start the app as three users
-        if: inputs.scenario == 'start-users'
+        if: startsWith(inputs.scenario, 'start-users')
         shell: pwsh
         env:
           MSI_URL: ${{ inputs.new_msi_url }}
           MSI_DIR: ${{ inputs.new_msi_run_id != '' && 'C:\msitest\artifact' || '' }}
         run: |
           New-Item -ItemType Directory -Force C:\msitest | Out-Null
-          & .github/windows-gui/start-users.ps1 -MsiUrl $env:MSI_URL -MsiDir $env:MSI_DIR
+          & .github/windows-gui/start-users.ps1 -MsiUrl $env:MSI_URL -MsiDir $env:MSI_DIR -CyrillicInstallDir:$('${{ inputs.scenario }}' -eq 'start-users-cyrillic-dir')
 
       - name: Run scenarios
-        if: inputs.scenario != 'start-users'
+        if: ${{ !startsWith(inputs.scenario, 'start-users') }}
         shell: pwsh
         env:
           SCENARIO: ${{ inputs.scenario }}

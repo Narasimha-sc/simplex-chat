@@ -1,6 +1,7 @@
 param(
   [string]$MsiUrl = 'https://github.com/simplex-chat/simplex-chat/releases/latest/download/simplex-desktop-windows-x86_64.msi',
   [string]$MsiDir = '',
+  [switch]$CyrillicInstallDir,
   [string]$Work = 'C:\msitest'
 )
 
@@ -22,7 +23,9 @@ $Evidence = Join-Path $Work 'evidence'
 $Logs = Join-Path $Evidence 'logs'
 Initialize-Evidence $Evidence
 New-Item -ItemType Directory -Force $Logs | Out-Null
-$Exe = Join-Path $env:ProgramFiles 'SimpleX\SimpleX.exe'
+# "C:\Программы\SimpleX", built from code points, so the script does not depend on the file encoding
+$InstallDir = if ($CyrillicInstallDir) { 'C:\' + (-join ([char[]](0x041F, 0x0440, 0x043E, 0x0433, 0x0440, 0x0430, 0x043C, 0x043C, 0x044B))) + '\SimpleX' } else { Join-Path $env:ProgramFiles 'SimpleX' }
+$Exe = Join-Path $InstallDir 'SimpleX.exe'
 
 function Write-Check([string]$Name, $Value) {
   Write-Host "CHECK $Name = $Value"
@@ -144,11 +147,15 @@ if ($MsiDir) {
 }
 Write-Check 'MSI sha256' (Get-FileHash $msi -Algorithm SHA256).Hash
 $log = Join-Path $Logs 'install.log'
-$install = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn', '/l*v', "`"$log`"") -Wait -PassThru
+$msiArgs = @('/i', "`"$msi`"", '/qn', '/l*v', "`"$log`"")
+if ($CyrillicInstallDir) { $msiArgs += "INSTALLDIR=`"$InstallDir\`"" }
+$install = Start-Process msiexec.exe -ArgumentList $msiArgs -Wait -PassThru
+Write-Check 'install folder' $InstallDir
+Write-Check 'SimpleX.exe installed there' (Test-Path -LiteralPath $Exe)
 Write-Check 'install exit code' $install.ExitCode
 Write-Check 'SimpleX.exe version' (Get-Item $Exe).VersionInfo.ProductVersion
-Write-Check 'jnidispatch.dll in app\resources' (Test-Path (Join-Path $env:ProgramFiles 'SimpleX\app\resources\jnidispatch.dll'))
-Write-Check 'launcher JNA option' ((@(Get-Content (Join-Path $env:ProgramFiles 'SimpleX\app\SimpleX.cfg') | Where-Object { $_ -match 'jna' })) -join ' | ')
+Write-Check 'jnidispatch.dll in app\resources' (Test-Path -LiteralPath (Join-Path $InstallDir 'app\resources\jnidispatch.dll'))
+Write-Check 'launcher JNA option' ((@(Get-Content -LiteralPath (Join-Path $InstallDir 'app\SimpleX.cfg') | Where-Object { $_ -match 'jna' })) -join ' | ')
 Write-Check 'SimpleX data folders before the users' (Find-SimplexData)
 
 # Cyrillic names built from code points, so the script does not depend on the file encoding
