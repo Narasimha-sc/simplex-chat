@@ -45,15 +45,21 @@ close_sheet
 open_chat Bob || fail "no chat with Bob"
 "$ui" shot C1-file-offered
 tap_file || fail "no file item"
-if wait_match '"Close"|"Save to Files"|"Copy"' 180; then
-  "$ui" shot C1-share-sheet
-  tap_match '^Button "Close" ' || "$ui" swipe 201 300 201 820 || true
-  sleep 2
+# the received file opens the system share sheet, which is missing from the tree (run 49016507731)
+deadline=$((SECONDS + 180))
+until f=$(stored_file) && [ -n "$f" ]; do
+  [ "$SECONDS" -lt "$deadline" ] || fail "the received file is not stored"
+  sleep 3
+done
+sleep 5
+"$ui" shot C1-share-sheet
+if "$ui" point 357 525 2> /dev/null | grep -qF '"Close"'; then
+  "$ui" tap-xy 357 525
 else
-  "$ui" shot C1-no-share-sheet
+  "$ui" swipe 201 600 201 870
 fi
-f=$(stored_file)
-[ -n "$f" ] || fail "the received file is not stored"
+sleep 3
+"$ui" shot C1-sheet-closed
 size=$(wc -c < "$f" | tr -d ' ')
 echo "stored file: $(basename "$f"), $size bytes"
 dd if=/dev/zero of="$f" bs="$size" count=1 conv=notrunc 2> /dev/null || fail "could not overwrite the stored file"
@@ -62,14 +68,13 @@ dd if=/dev/zero of="$f" bs="$size" count=1 conv=notrunc 2> /dev/null || fail "co
 if ! tap_file; then
   "$ui" shot C1-no-file
   c1="no file item"
-elif wait_match '"Error decrypting file"' 30; then
-  "$ui" shot C1-alert
-  c1=$("$ui" tree | grep -oE '"Error: [^"]*"' | head -n 1) || c1=""
-  [ -n "$c1" ] || c1="alert without an Error: line in the tree"
-  tap_alert_button OK Ok || true
 else
-  "$ui" shot C1-no-alert
-  c1="no alert"
+  wait_match '"Error decrypting file"' 15 || true
+  "$ui" shot C1-after-tap
+  # an alert can be missing from the tree: also read its labels by point
+  c1=$({ "$ui" tree; for y in 380 400 420 440 460 480 500 520; do "$ui" point 201 "$y" 2> /dev/null || true; done; } | grep -oE '"Error: [^"]*"' | head -n 1) || c1=""
+  [ -n "$c1" ] || c1="no Error: text in the tree or by point (see the C1-after-tap shot)"
+  tap_alert_button OK Ok || true
 fi
 result C1 "$c1" "(pr: the core's decryption error; base: The operation couldn't be completed. (SimpleXChat.RuntimeError error 1.))"
 to_list
