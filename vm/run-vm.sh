@@ -72,7 +72,8 @@ qemu-system-x86_64 -enable-kvm -machine pc -cpu host -smp 4 -m 6144 -rtc base=ut
   -drive file=$W/disk.qcow2,if=ide,index=0,media=disk \
   -drive file=$W/win.iso,if=ide,index=1,media=cdrom,readonly=on \
   -drive file=$W/unattend.iso,if=ide,index=2,media=cdrom,readonly=on \
-  -drive file=$W/data.img,if=ide,index=3,format=raw,media=disk \
+  -drive file=$W/data.img,if=none,id=data,format=raw \
+  -device usb-ehci,id=ehci -device usb-storage,bus=ehci.0,drive=data \
   -boot order=dc -nic none -vga std -display none \
   -monitor unix:$W/mon.sock,server,nowait > $OUT/qemu.log 2>&1 &
 QEMU=$!

@@ -87,7 +87,8 @@ Shot 'desktop at start'
 
 $users = @()
 foreach ($u in $cfg.users) {
-  $plain = 'Aa1!' + [guid]::NewGuid().ToString('N').Substring(0, 12)
+  # 14 characters: net user asks for confirmation of longer passwords
+  $plain = 'Aa1!' + [guid]::NewGuid().ToString('N').Substring(0, 10)
   net user $u.name $plain /add | Out-Null
   if ($u.admin) { net localgroup Administrators $u.name /add | Out-Null }
   $pw = ConvertTo-SecureString $plain -AsPlainText -Force
