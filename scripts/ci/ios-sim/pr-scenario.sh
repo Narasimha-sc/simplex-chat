@@ -11,10 +11,11 @@ work=$RUNNER_TEMP/pr8259
 # shellcheck source=scenario-lib.sh
 . "$(dirname "$0")/scenario-lib.sh"
 
+# the file icon: an unlabelled image 30 points high (23x30 for doc.fill, run 49002079045)
 file_tile() {
-  "$ui" tree | grep -E ' size 30x30' | while IFS= read -r l; do
+  "$ui" tree | grep -E '^Image "" value=null at [0-9]+,[0-9]+ size [0-9]+x30$' | while IFS= read -r l; do
     y=$(line_y "$l")
-    if [ "$y" -ge 90 ] && [ "$y" -le 800 ]; then
+    if [ "$y" -ge 90 ] && [ "$y" -le 790 ]; then
       echo "$l"
     fi
   done | tail -n 1
@@ -23,9 +24,7 @@ file_tile() {
 tap_file() {
   local line
   line=$(file_tile) || line=""
-  if [ -z "$line" ]; then
-    line=$(find_block 14 30) || return 1
-  fi
+  [ -n "$line" ] || return 1
   tap_line "$line"
 }
 
