@@ -162,5 +162,8 @@ Write-Check 'SimpleX data folders before the users' (Find-SimplexData)
 $cyrUser = -join ([char[]](0x0422, 0x0435, 0x0441, 0x0442))
 $cyrAdmin = -join ([char[]](0x0410, 0x0434, 0x043C, 0x0438, 0x043D))
 Test-StartAs 'ascii-user' 'simplexuser' $false
+# letters that the runner's code page 1252 can represent, as Cyrillic in code page 1251
+$latinUser = -join ([char[]](0x004A, 0x00E9, 0x0072, 0x00F4, 0x006D, 0x0065))
+Test-StartAs 'code-page-user' $latinUser $false
 Test-StartAs 'cyrillic-user' $cyrUser $false
 Test-StartAs 'cyrillic-admin' $cyrAdmin $true
