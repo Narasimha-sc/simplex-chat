@@ -2,6 +2,7 @@ param(
   [string]$MsiUrl = 'https://github.com/simplex-chat/simplex-chat/releases/latest/download/simplex-desktop-windows-x86_64.msi',
   [string]$MsiDir = '',
   [switch]$CyrillicInstallDir,
+  [switch]$Utf8Manifest,
   [string]$Work = 'C:\msitest'
 )
 
@@ -153,7 +154,28 @@ $install = Start-Process msiexec.exe -ArgumentList $msiArgs -Wait -PassThru
 Write-Check 'install folder' $InstallDir
 Write-Check 'SimpleX.exe installed there' (Test-Path -LiteralPath $Exe)
 Write-Check 'install exit code' $install.ExitCode
-Write-Check 'SimpleX.exe version' (Get-Item $Exe).VersionInfo.ProductVersion
+Write-Check 'SimpleX.exe version' (Get-Item -LiteralPath $Exe).VersionInfo.ProductVersion
+if ($Utf8Manifest) {
+  $mt = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter mt.exe | Where-Object { $_.FullName -match '\\x64\\' } | Select-Object -Last 1
+  Write-Check 'mt.exe' $mt.FullName
+  $manifest = Join-Path $Work 'SimpleX.manifest.xml'
+  & $mt.FullName -nologo "-inputresource:$Exe;#1" "-out:$manifest"
+  Write-Check 'launcher manifest before' ((Get-Content $manifest) -join ' ')
+  [xml]$doc = Get-Content $manifest
+  $asmV3 = 'urn:schemas-microsoft-com:asm.v3'
+  $app = $doc.assembly.GetElementsByTagName('application', $asmV3) | Select-Object -First 1
+  if (-not $app) { $app = $doc.assembly.AppendChild($doc.CreateElement('application', $asmV3)) }
+  $settings = $app.GetElementsByTagName('windowsSettings', $asmV3) | Select-Object -First 1
+  if (-not $settings) { $settings = $app.AppendChild($doc.CreateElement('windowsSettings', $asmV3)) }
+  $cp = $doc.CreateElement('activeCodePage', 'http://schemas.microsoft.com/SMI/2019/WindowsSettings')
+  $cp.InnerText = 'UTF-8'
+  $settings.AppendChild($cp) | Out-Null
+  $doc.Save($manifest)
+  & $mt.FullName -nologo -manifest $manifest "-outputresource:$Exe;#1"
+  Write-Check 'mt.exe exit code' $LASTEXITCODE
+  & $mt.FullName -nologo "-inputresource:$Exe;#1" "-out:$manifest.after"
+  Write-Check 'launcher manifest after' ((Get-Content "$manifest.after") -join ' ')
+}
 Write-Check 'jnidispatch.dll in app\resources' (Test-Path -LiteralPath (Join-Path $InstallDir 'app\resources\jnidispatch.dll'))
 Write-Check 'launcher JNA option' ((@(Get-Content -LiteralPath (Join-Path $InstallDir 'app\SimpleX.cfg') | Where-Object { $_ -match 'jna' })) -join ' | ')
 Write-Check 'SimpleX data folders before the users' (Find-SimplexData)

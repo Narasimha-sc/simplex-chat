@@ -12,7 +12,7 @@ on:
         required: true
         default: all
         type: choice
-        options: [all, everything, uninstall-desktop, update-desktop, update-same-build, default-folder, profile-folder, appdata-folder, start-users, start-users-cyrillic-dir]
+        options: [all, everything, uninstall-desktop, update-desktop, update-same-build, default-folder, profile-folder, appdata-folder, start-users, start-users-cyrillic-dir, start-users-cyrillic-dir-utf8]
       label:
         description: "Free text shown in the run name"
         required: false
@@ -83,7 +83,7 @@ jobs:
           MSI_DIR: ${{ inputs.new_msi_run_id != '' && 'C:\msitest\artifact' || '' }}
         run: |
           New-Item -ItemType Directory -Force C:\msitest | Out-Null
-          & .github/windows-gui/start-users.ps1 -MsiUrl $env:MSI_URL -MsiDir $env:MSI_DIR -CyrillicInstallDir:$('${{ inputs.scenario }}' -eq 'start-users-cyrillic-dir')
+          & .github/windows-gui/start-users.ps1 -MsiUrl $env:MSI_URL -MsiDir $env:MSI_DIR -CyrillicInstallDir:$('${{ inputs.scenario }}'.StartsWith('start-users-cyrillic-dir')) -Utf8Manifest:$('${{ inputs.scenario }}' -eq 'start-users-cyrillic-dir-utf8')
 
       - name: Run scenarios
         if: ${{ !startsWith(inputs.scenario, 'start-users') }}
