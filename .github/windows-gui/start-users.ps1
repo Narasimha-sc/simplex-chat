@@ -1,5 +1,6 @@
 param(
   [string]$MsiUrl = 'https://github.com/simplex-chat/simplex-chat/releases/latest/download/simplex-desktop-windows-x86_64.msi',
+  [string]$MsiDir = '',
   [string]$Work = 'C:\msitest'
 )
 
@@ -136,12 +137,18 @@ Write-Check 'system ANSI code page' (Get-ItemProperty 'HKLM:\SYSTEM\CurrentContr
 Write-Check 'C:\Users ACL' ((@((Get-Acl C:\Users).Access | ForEach-Object { "$($_.IdentityReference): $($_.FileSystemRights)" })) -join '; ')
 
 $msi = Join-Path $Work 'simplex.msi'
-Invoke-WebRequest $MsiUrl -OutFile $msi
+if ($MsiDir) {
+  Copy-Item (Get-ChildItem $MsiDir -Recurse -Filter *.msi | Select-Object -First 1).FullName $msi
+} else {
+  Invoke-WebRequest $MsiUrl -OutFile $msi
+}
 Write-Check 'MSI sha256' (Get-FileHash $msi -Algorithm SHA256).Hash
 $log = Join-Path $Logs 'install.log'
 $install = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn', '/l*v', "`"$log`"") -Wait -PassThru
 Write-Check 'install exit code' $install.ExitCode
 Write-Check 'SimpleX.exe version' (Get-Item $Exe).VersionInfo.ProductVersion
+Write-Check 'jnidispatch.dll in app\resources' (Test-Path (Join-Path $env:ProgramFiles 'SimpleX\app\resources\jnidispatch.dll'))
+Write-Check 'launcher JNA option' ((@(Get-Content (Join-Path $env:ProgramFiles 'SimpleX\app\SimpleX.cfg') | Where-Object { $_ -match 'jna' })) -join ' | ')
 Write-Check 'SimpleX data folders before the users' (Find-SimplexData)
 
 # Cyrillic names built from code points, so the script does not depend on the file encoding

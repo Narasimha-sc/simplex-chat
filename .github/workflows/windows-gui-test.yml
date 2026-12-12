@@ -80,9 +80,10 @@ jobs:
         shell: pwsh
         env:
           MSI_URL: ${{ inputs.new_msi_url }}
+          MSI_DIR: ${{ inputs.new_msi_run_id != '' && 'C:\msitest\artifact' || '' }}
         run: |
           New-Item -ItemType Directory -Force C:\msitest | Out-Null
-          & .github/windows-gui/start-users.ps1 -MsiUrl $env:MSI_URL
+          & .github/windows-gui/start-users.ps1 -MsiUrl $env:MSI_URL -MsiDir $env:MSI_DIR
 
       - name: Run scenarios
         if: inputs.scenario != 'start-users'
