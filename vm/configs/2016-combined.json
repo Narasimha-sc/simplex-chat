@@ -1,0 +1,26 @@
+{
+ "users": [
+  {
+   "tag": "ascii-user",
+   "name": "simplexuser",
+   "admin": false
+  },
+  {
+   "tag": "cyrillic-user",
+   "name": "Тест",
+   "admin": false
+  }
+ ],
+ "cases": [
+  {
+   "tag": "combined",
+   "msi": "combined.msi"
+  },
+  {
+   "tag": "combined-cyrillic-folder",
+   "msi": "combined.msi",
+   "installDir": "C:\\Программы\\SimpleX"
+  }
+ ],
+ "target": "2016-combined"
+}

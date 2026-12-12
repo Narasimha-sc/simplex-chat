@@ -1,0 +1,31 @@
+{
+ "users": [
+  {
+   "tag": "ascii-user",
+   "name": "simplexuser",
+   "admin": false
+  },
+  {
+   "tag": "cyrillic-user",
+   "name": "Тест",
+   "admin": false
+  },
+  {
+   "tag": "cyrillic-admin",
+   "name": "Админ",
+   "admin": true
+  }
+ ],
+ "cases": [
+  {
+   "tag": "combined",
+   "msi": "combined.msi"
+  },
+  {
+   "tag": "combined-cyrillic-folder",
+   "msi": "combined.msi",
+   "installDir": "C:\\Программы\\SimpleX"
+  }
+ ],
+ "target": "2022-cp1251-combined"
+}
