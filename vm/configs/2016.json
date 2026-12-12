@@ -1,0 +1,29 @@
+{
+ "users": [
+  {
+   "tag": "ascii-user",
+   "name": "simplexuser",
+   "admin": false
+  },
+  {
+   "tag": "cyrillic-user",
+   "name": "Тест",
+   "admin": false
+  }
+ ],
+ "cases": [
+  {
+   "tag": "release-7.1.5",
+   "msi": "release.msi"
+  },
+  {
+   "tag": "pr8532-jna",
+   "msi": "pr8532.msi"
+  },
+  {
+   "tag": "pr8539-utf8",
+   "msi": "pr8539.msi"
+  }
+ ],
+ "target": "2016"
+}

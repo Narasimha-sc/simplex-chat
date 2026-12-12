@@ -1,0 +1,20 @@
+{
+ "users": [
+  {
+   "tag": "ascii-user",
+   "name": "simplexuser",
+   "admin": false
+  }
+ ],
+ "cases": [
+  {
+   "tag": "release-7.1.5",
+   "msi": "release.msi"
+  },
+  {
+   "tag": "pr8527-no-avx512",
+   "msi": "pr8527.msi"
+  }
+ ],
+ "target": "2012r2"
+}

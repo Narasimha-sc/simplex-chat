@@ -1,0 +1,44 @@
+{
+ "users": [
+  {
+   "tag": "ascii-user",
+   "name": "simplexuser",
+   "admin": false
+  },
+  {
+   "tag": "cyrillic-user",
+   "name": "Тест",
+   "admin": false
+  },
+  {
+   "tag": "cyrillic-admin",
+   "name": "Админ",
+   "admin": true
+  }
+ ],
+ "cases": [
+  {
+   "tag": "release-7.1.5",
+   "msi": "release.msi"
+  },
+  {
+   "tag": "release-7.1.5-cyrillic-folder",
+   "msi": "release.msi",
+   "installDir": "C:\\Программы\\SimpleX"
+  },
+  {
+   "tag": "pr8532-jna",
+   "msi": "pr8532.msi"
+  },
+  {
+   "tag": "pr8539-utf8",
+   "msi": "pr8539.msi"
+  },
+  {
+   "tag": "pr8539-utf8-cyrillic-folder",
+   "msi": "pr8539.msi",
+   "installDir": "C:\\Программы\\SimpleX"
+  }
+ ],
+ "target": "2022-cp1251"
+}
