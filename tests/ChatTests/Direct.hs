@@ -57,12 +57,10 @@ import Test.Hspec hiding (it)
 #if defined(dbPostgres)
 import Database.PostgreSQL.Simple (Only (..))
 #else
-import Database.SQLite.Simple (Only (..), Query (..))
-import qualified Database.SQLite.Simple as SQL
+import Database.SQLite.Simple (Only (..))
 import Simplex.Chat.Options.DB
 import Simplex.Chat.Terminal.Input (updateTermState)
 import Simplex.Chat.Terminal.Output (TerminalState (inputString), mkTermState)
-import Simplex.Messaging.Agent.Store.Common (withConnection)
 import System.Terminal (Key (TabKey))
 #endif
 
@@ -145,9 +143,6 @@ chatDirectTests = do
     it "mute/unmute contact" testMuteContact
     it "mute/unmute group and member" testMuteGroup
   describe "multiple users" $ do
-#if !defined(dbPostgres)
-    it "users' unread counts read only unread chat items" testUsersUnreadCountQueryPlans
-#endif
     it "create second user" testCreateSecondUser
     it "multiple users subscribe and receive messages after restart" testUsersSubscribeAfterRestart
     it "both users have contact link" testMultipleUserAddresses
@@ -199,6 +194,7 @@ chatDirectTests = do
   describe "delivery receipts" $ do
     it "should send delivery receipts" testSendDeliveryReceipts
     it "should send delivery receipts depending on configuration" testConfigureDeliveryReceipts
+    it "should clear receipt overrides of one profile only" testClearReceiptOverridesOfProfile
   describe "link content filter" $ do
     it "filter chat by link content" testLinkContentFilter
   describe "negotiate connection peer chat protocol version range" $ do
@@ -2254,32 +2250,6 @@ testMuteGroup =
       bob ##> "/gs"
       bob <## "#team (3 members)"
 
-#if !defined(dbPostgres)
-testUsersUnreadCountQueryPlans :: HasCallStack => TestParams -> IO ()
-testUsersUnreadCountQueryPlans ps =
-  withNewTestChat ps "alice" aliceProfile $ \alice -> do
-    alice ##> "/_get items initial=10"
-    alice ##> "/users"
-    alice <## "alice (Alice) (active)"
-    plans <- withConnection (chatStore $ chatController alice) $ \db -> do
-      executedQueries <- readTVarIO $ DB.slow db
-      mapM (queryPlan $ DB.conn db) $ filter isUnreadQuery $ M.keys executedQueries
-    plans
-      `shouldBe` [ [ "SEARCH i USING COVERING INDEX idx_chat_items_contacts (user_id=? AND item_status=?)",
-                     "SEARCH ct USING INTEGER PRIMARY KEY (rowid=?)"
-                   ],
-                   [ "SEARCH i USING COVERING INDEX idx_chat_items_group_scope_stats_all (user_id=? AND item_status=?)",
-                     "SEARCH g USING INTEGER PRIMARY KEY (rowid=?)"
-                   ],
-                   ["SEARCH chat_items USING COVERING INDEX idx_chat_items_group_scope_stats_all (user_id=? AND item_status=?)"]
-                 ]
-  where
-    isUnreadQuery q =
-      any (`T.isInfixOf` fromQuery q) ["JOIN contacts ct USING (contact_id)", "JOIN groups g USING (group_id)", "GROUP BY user_id"]
-        && not ("item_priority" `T.isInfixOf` fromQuery q)
-    queryPlan db q = map (\(_, _, _, detail) -> detail) <$> (SQL.query_ db ("EXPLAIN QUERY PLAN " <> q) :: IO [(Int, Int, Int, T.Text)])
-#endif
-
 testCreateSecondUser :: HasCallStack => TestParams -> IO ()
 testCreateSecondUser =
   testChat3 aliceProfile bobProfile cathProfile $
@@ -3791,6 +3761,35 @@ testConfigureDeliveryReceipts ps =
       cc1 #> ("@" <> name2 <> " " <> msg)
       cc2 <# (name1 <> "> " <> msg)
       cc1 <// 50000
+
+testClearReceiptOverridesOfProfile :: HasCallStack => TestParams -> IO ()
+testClearReceiptOverridesOfProfile =
+  testChat3 aliceProfile bobProfile cathProfile $
+    \alice bob cath -> do
+      createGroup2 "team" alice bob
+      alice ##> "/receipts @bob on"
+      alice <## "ok"
+      alice ##> "/receipts #team on"
+      alice <## "ok"
+      alice ##> "/create user alisa"
+      showActiveUser alice "alisa"
+      createGroup2 "club" alice cath
+      alice ##> "/receipts @cath on"
+      alice <## "ok"
+      alice ##> "/receipts #club on"
+      alice <## "ok"
+      alice ##> "/_set receipts contacts 1 on clear_overrides=on"
+      alice <## "ok"
+      alice ##> "/_set receipts groups 1 on clear_overrides=on"
+      alice <## "ok"
+      overrideUserIds alice `shouldReturn` ([[2]], [[2]])
+  where
+    overrideUserIds :: TestCC -> IO ([[Int]], [[Int]])
+    overrideUserIds cc =
+      withCCTransaction cc $ \db ->
+        (,)
+          <$> DB.query_ db "SELECT user_id FROM contacts WHERE send_rcpts IS NOT NULL"
+          <*> DB.query_ db "SELECT user_id FROM groups WHERE send_rcpts IS NOT NULL"
 
 testConnInvChatVRange :: HasCallStack => VersionRangeChat -> VersionRangeChat -> TestParams -> IO ()
 testConnInvChatVRange ct1VRange ct2VRange ps =

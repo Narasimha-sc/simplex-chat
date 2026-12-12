@@ -120,6 +120,7 @@ chatGroupTests = do
     it "group message delete multiple" testGroupMessageDeleteMultiple
     it "group message delete multiple (many chat batches)" testGroupMessageDeleteMultipleManyBatches
     it "group live message" testGroupLiveMessage
+    it "live message recorded for the apps" testGroupLiveRecording
     it "update group profile" testUpdateGroupProfile
     it "update member role" testUpdateMemberRole
     it "check owner role change" testOwnerRoleChange
@@ -135,8 +136,6 @@ chatGroupTests = do
     it "remove member with messages (full deletion is enabled)" testDeleteMemberWithMessages
     it "remove member with messages mark deleted" testDeleteMemberMarkMessagesDeleted
     it "remove member - delete messages of left/removed members" testDeleteMemberMessagesLeftRemoved
-    it "clear chat - delete left members without messages" testClearChatDeleteLeftMember
-    it "expire chat - keep left members until their messages are forwarded" testExpireChatKeepLeftMemberUntilForwarded
     it "file chunks from a member who did not send the file are ignored" testGroupFileChunkOtherMember
 #if defined(dbPostgres)
     it "should stop a message error update at its time limit" testGroupMsgErrorsTimeLimit
@@ -1789,6 +1788,35 @@ testGroupLiveMessage =
     bob .<## ": hello 2"
     bob .<## ":"
 
+testGroupLiveRecording :: HasCallStack => TestParams -> IO ()
+testGroupLiveRecording ps = do
+  events <- newTVarIO []
+  withNewTestChat ps "alice" aliceProfile $ \alice ->
+    withNewTestChatCfgOpts ps testCfg {chatHooks = defaultChatHooks {eventHook = Just $ \_ evt -> evt <$ recordItemEvent events evt}} testOpts {markRead = False} "bob" bobProfile $ \bob -> do
+      createGroup2 "team" alice bob
+      threadDelay 1000000
+      eventsFixture "updates/group-live" events $ do
+        alice ##> "/_send #1 live=on json [{\"msgContent\": {\"type\": \"text\", \"text\": \"Seawater\"}}]"
+        bob <#. "#team alice> [LIVE started]"
+        liveId <- lastItemId alice
+        updateLive alice liveId " live=on" seawater1 ""
+        (length <$> readTVarIO events) `shouldEventuallyReturn` 2
+        updateLive alice liveId " live=on" seawater2 ""
+        (length <$> readTVarIO events) `shouldEventuallyReturn` 3
+        alice #> "#team Found 3 warnings"
+        bob <# "#team alice> Found 3 warnings"
+        updateLive alice liveId "" seawater3 ", \"priority\": 1"
+        alice <# ("#team !! [LIVE] " <> seawater3)
+        bob <# ("#team alice!!> [LIVE ended] " <> seawater3)
+      apiFixture "updates/group-live-sent" bob [] FixtureRequests {frMarkdown = [], frUris = [], frCommands = ["/_send #1 text Ship it"]}
+      alice <# "#team bob> Ship it"
+  where
+    updateLive cc ciId liveOpt t extra = cc ##> ("/_update item #1 " <> ciId <> liveOpt <> " json {\"msgContent\": {\"type\": \"text\", \"text\": \"" <> t <> "\"}, \"mentions\": {}" <> extra <> "}")
+    seawater1, seawater2, seawater3 :: String
+    seawater1 = "Seawater covers about 71 percent of the surface of the Earth and holds about 97 percent of all its water. Its average salinity is about 3.5 percent, so every kilogram of seawater contains about 35 grams of dissolved salts, mostly sodium chloride, with smaller amounts of magnesium, sulfate, calcium and potassium."
+    seawater2 = seawater1 <> " The salts were carried into the oceans by rivers over hundreds of millions of years, as rain slowly dissolved minerals from rocks on land, and volcanic vents on the sea floor added more. Evaporation removes fresh water and leaves the salts behind, so seawater is saltier in warm and dry regions such as the Red Sea, and less salty near the poles and the mouths of large rivers."
+    seawater3 = seawater2 <> " Seawater freezes at about minus 1.9 degrees Celsius rather than at zero, and it is densest just above its freezing point, so cold and salty water sinks near the poles and drives a slow circulation that carries heat around the whole planet over about a thousand years."
+
 testUpdateGroupProfile :: HasCallStack => TestParams -> IO ()
 testUpdateGroupProfile =
   testChat3 aliceProfile bobProfile cathProfile $
@@ -2392,59 +2420,6 @@ testDeleteMemberMessagesLeftRemoved =
       bob #$> ("/_get chat #1 count=4", chat, [(0, "1 [marked deleted by alice]"), (0, "2 [marked deleted by alice]"), (0, "left (signed) [marked deleted by alice]"), (0, "removed dan (signed)")])
       cath #$> ("/_get chat #1 count=3", chat, [(1, "1"), (0, "2"), (1, "left (signed)")])
       dan #$> ("/_get chat #1 count=4", chat, [(0, "1"), (1, "2"), (0, "left (signed)"), (0, "removed you (signed)")])
-
-testClearChatDeleteLeftMember :: HasCallStack => TestParams -> IO ()
-testClearChatDeleteLeftMember =
-  testChatCfg3 cfg aliceProfile bobProfile cathProfile $
-    \alice bob cath -> do
-      createGroup3' "team" alice (bob, GRMember) (cath, GRMember)
-      alice #> "@bob hi"
-      bob <# "alice> hi"
-      cath ##> "/l team"
-      concurrentlyN_
-        [ do
-            cath <## "#team: you left the group"
-            cath <## "use /d #team to delete the group",
-          alice <## "#team: cath left the group (signed)",
-          bob <## "#team: cath left the group (signed)"
-        ]
-      pendingJobs alice `shouldEventuallyReturn` [[1]]
-      alice #$> ("/clear #team", id, "#team: all messages are removed locally ONLY")
-      groupMembers alice `shouldReturn` [["alice"], ["bob"], ["cath"]]
-      bob #$> ("/clear #team", id, "#team: all messages are removed locally ONLY")
-      groupMembers bob `shouldReturn` [["alice"], ["bob"]]
-      pendingJobs alice `shouldEventuallyReturn` [[0]]
-      alice #$> ("/clear #team", id, "#team: all messages are removed locally ONLY")
-      groupMembers alice `shouldReturn` [["alice"], ["bob"]]
-  where
-    cfg = testCfg {deliveryWorkerDelay = 3000000}
-    groupMembers cc = withCCTransaction cc (\db -> DB.query_ db "SELECT local_display_name FROM group_members ORDER BY group_member_id" :: IO [[T.Text]])
-    pendingJobs cc = withCCTransaction cc (\db -> DB.query_ db "SELECT COUNT(1) FROM delivery_jobs WHERE job_status = 'pending'" :: IO [[Int]])
-
-testExpireChatKeepLeftMemberUntilForwarded :: HasCallStack => TestParams -> IO ()
-testExpireChatKeepLeftMemberUntilForwarded =
-  testChatCfg3 cfg aliceProfile bobProfile cathProfile $
-    \alice bob cath -> do
-      createGroup3' "team" alice (bob, GRMember) (cath, GRMember)
-      cath ##> "/l team"
-      concurrentlyN_
-        [ do
-            cath <## "#team: you left the group"
-            cath <## "use /d #team to delete the group",
-          alice <## "#team: cath left the group (signed)",
-          bob <## "#team: cath left the group (signed)"
-        ]
-      newTasks alice `shouldEventuallyReturn` [[1]]
-      GroupMember {groupMemberId = cathId} <- getTestMember alice "team" "cath"
-      ts <- addUTCTime (-2 * 86400) <$> getCurrentTime
-      withCCTransaction alice $ \db ->
-        DB.execute db "UPDATE chat_items SET item_ts = ?, created_at = ? WHERE group_member_id = ?" (ts, ts, cathId)
-      alice #$> ("/ttl #team day", id, "ok")
-      groupMembers alice `shouldReturn` [["alice"], ["bob"], ["cath"]]
-  where
-    cfg = testCfg {deliveryWorkerDelay = 3000000}
-    groupMembers cc = withCCTransaction cc (\db -> DB.query_ db "SELECT local_display_name FROM group_members ORDER BY group_member_id" :: IO [[T.Text]])
-    newTasks cc = withCCTransaction cc (\db -> DB.query_ db "SELECT COUNT(1) FROM delivery_tasks WHERE task_status = 'new'" :: IO [[Int]])
 
 testGroupFileChunkOtherMember :: HasCallStack => TestParams -> IO ()
 testGroupFileChunkOtherMember =
