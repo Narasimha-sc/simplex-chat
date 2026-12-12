@@ -155,6 +155,10 @@ Write-Check 'install folder' $InstallDir
 Write-Check 'SimpleX.exe installed there' (Test-Path -LiteralPath $Exe)
 Write-Check 'install exit code' $install.ExitCode
 Write-Check 'SimpleX.exe version' (Get-Item -LiteralPath $Exe).VersionInfo.ProductVersion
+$mtTool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter mt.exe | Where-Object { $_.FullName -match '\\x64\\' } | Select-Object -Last 1
+$installedManifest = Join-Path $Work 'installed.manifest.xml'
+& $mtTool.FullName -nologo "-inputresource:$Exe;#1" "-out:$installedManifest"
+Write-Check 'installed launcher activeCodePage' ((Select-String -Path $installedManifest -Pattern 'activeCodePage[^>]*>([^<]*)' | ForEach-Object { $_.Matches[0].Groups[1].Value }) -join ', ')
 if ($Utf8Manifest) {
   $mt = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter mt.exe | Where-Object { $_.FullName -match '\\x64\\' } | Select-Object -Last 1
   Write-Check 'mt.exe' $mt.FullName
