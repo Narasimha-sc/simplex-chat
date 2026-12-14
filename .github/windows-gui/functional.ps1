@@ -105,8 +105,11 @@ try {
   Save-Screenshot 'app started'
   Step 'create your profile clicked' { [Input]::Click(846, 668) }
   Step 'name typed' { [System.Windows.Forms.SendKeys]::SendWait('alice') } 2
-  Step 'enter pressed' { [System.Windows.Forms.SendKeys]::SendWait('{ENTER}') } 8
-  Step 'after 10 more seconds' { } 10
+  Step 'create profile clicked' { [Input]::Click(718, 668) } 8
+  Step 'use random passphrase clicked' { [Input]::Click(718, 712) } 8
+  Step 'main button clicked (1)' { [Input]::Click(718, 668) } 8
+  Step 'main button clicked (2)' { [Input]::Click(718, 668) } 8
+  Step 'main button clicked (3)' { [Input]::Click(718, 668) } 8
   Write-Check 'app running' (-not $app.HasExited)
   Receive-Pending 1000
 } finally {
