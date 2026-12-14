@@ -12,7 +12,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
@@ -263,8 +262,7 @@ private fun FormattedMarkdown(fileName: String, formatted: State.Success, hasBid
   }
   val imageTransformer = remember { DataImageTransformer() }
   val parentUriHandler = LocalUriHandler.current
-  val clipboard = LocalClipboardManager.current
-  CompositionLocalProvider(LocalUriHandler provides remember { markdownFileUriHandler(parentUriHandler, clipboard) }) {
+  CompositionLocalProvider(LocalUriHandler provides remember { markdownFileUriHandler(parentUriHandler) }) {
     Markdown(
       formatted,
       colors = style.colors,
@@ -310,12 +308,12 @@ private fun imageLink(content: String, image: ASTNode): String? =
     ?.children?.firstOrNull { it.type == MarkdownElementTypes.LINK_DESTINATION }
     ?.getTextInNode(content)?.toString()
 
-private fun markdownFileUriHandler(parentUriHandler: UriHandler, clipboard: ClipboardManager): UriHandler = object: UriHandler {
+private fun markdownFileUriHandler(parentUriHandler: UriHandler): UriHandler = object: UriHandler {
   override fun openUri(uri: String) {
     val format = parseToMarkdown(uri)?.singleOrNull()?.format
     when {
       format is Format.SimplexLink -> parentUriHandler.openVerifiedSimplexUri(format.simplexUri)
-      format is Format.Uri && (uri.startsWith("https://") || uri.startsWith("http://")) -> openBrowserAlert(uri, parentUriHandler, clipboard)
+      format is Format.Uri && (uri.startsWith("https://") || uri.startsWith("http://")) -> openBrowserAlert(uri, parentUriHandler)
       else -> showInvalidLinkAlert(uri)
     }
   }

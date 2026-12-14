@@ -2104,9 +2104,6 @@ server test error */
 /* badge alert button */
 "Learn more" = "さらに詳しく";
 
-/* No comment provided by engineer. */
-"Learn more." = "さらに詳しく。";
-
 /* swipe action */
 "Leave" = "脱退";
 

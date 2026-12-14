@@ -217,11 +217,6 @@ private val chainAddressScenes = listOf(
   SnapshotScene("ChainAddresses.AddressSigningNotice") { AddressSigningNoticePreview() },
 )
 
-private val linkScenes = listOf(
-  SnapshotScene("OpenLink.WebLinkAlert") { OpenWebLinkAlertPreview() },
-  SnapshotScene("OpenLink.CleanWebLinkAlert") { OpenCleanWebLinkAlertPreview() },
-)
-
 private val previewsCallingCore = listOf(
   "AddChannelView.PreviewAddChannelView",
   "AddGroupView.PreviewAddGroupLayout",
@@ -276,7 +271,7 @@ class SnapshotTest {
       for (base in listOf(DefaultTheme.LIGHT, DefaultTheme.DARK)) {
         ThemeManager.applyTheme(base.themeName)
         val themeName = base.name.lowercase()
-        for (scene in previewScenes + avatarScenes + roundnessScenes + chainAddressScenes + linkScenes) {
+        for (scene in previewScenes + avatarScenes + roundnessScenes + chainAddressScenes) {
           appPrefs.chatItemRoundness.set(scene.roundness)
           Locale.setDefault(scene.locale)
           for (scale in scene.fontScales) {

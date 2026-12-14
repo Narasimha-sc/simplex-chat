@@ -94,9 +94,9 @@ import Control.Monad.Except
 import Control.Monad.IO.Class
 import qualified Data.Aeson.TH as J
 import Data.Functor (($>))
+import qualified Data.Functor as F
 import Data.Int (Int64)
 import Data.List.NonEmpty (NonEmpty)
-import qualified Data.List.NonEmpty as L
 import Data.Maybe (catMaybes, fromMaybe, isJust)
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -331,7 +331,7 @@ updateUserPrivacy db User {userId, showNtfs, viewPwdHash} =
     |]
     (hashSalt viewPwdHash :. (BI showNtfs, userId))
   where
-    hashSalt = L.unzip . fmap (\UserPwdHash {hash, salt} -> (hash, salt))
+    hashSalt = F.unzip . fmap (\UserPwdHash {hash, salt} -> (hash, salt))
 
 updateClientService :: DB.Connection -> UserId -> Bool -> IO ()
 updateClientService db userId enable =
@@ -354,12 +354,12 @@ updateAllContactReceipts db onOff =
 updateUserContactReceipts :: DB.Connection -> User -> UserMsgReceiptSettings -> IO ()
 updateUserContactReceipts db User {userId} UserMsgReceiptSettings {enable, clearOverrides} = do
   DB.execute db "UPDATE users SET send_rcpts_contacts = ? WHERE user_id = ?" (BI enable, userId)
-  when clearOverrides $ DB.execute db "UPDATE contacts SET send_rcpts = NULL WHERE user_id = ?" (Only userId)
+  when clearOverrides $ DB.execute_ db "UPDATE contacts SET send_rcpts = NULL"
 
 updateUserGroupReceipts :: DB.Connection -> User -> UserMsgReceiptSettings -> IO ()
 updateUserGroupReceipts db User {userId} UserMsgReceiptSettings {enable, clearOverrides} = do
   DB.execute db "UPDATE users SET send_rcpts_small_groups = ? WHERE user_id = ?" (BI enable, userId)
-  when clearOverrides $ DB.execute db "UPDATE groups SET send_rcpts = NULL WHERE user_id = ?" (Only userId)
+  when clearOverrides $ DB.execute_ db "UPDATE groups SET send_rcpts = NULL"
 
 updateUserAutoAcceptMemberContacts :: DB.Connection -> User -> Bool -> IO ()
 updateUserAutoAcceptMemberContacts db User {userId} autoAccept =

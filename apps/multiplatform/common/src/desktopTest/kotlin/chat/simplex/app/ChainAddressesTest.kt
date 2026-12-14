@@ -343,7 +343,7 @@ private class NoWalletApp : UriHandler {
   }
 }
 
-internal class TestClipboard : ClipboardManager {
+private class TestClipboard : ClipboardManager {
   val copied = mutableListOf<String>()
 
   override fun setText(annotatedString: AnnotatedString) { copied += annotatedString.text }
