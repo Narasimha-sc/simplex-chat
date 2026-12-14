@@ -108,10 +108,16 @@ try {
   Step 'create profile clicked' { [Input]::Click(718, 668) } 8
   Step 'passphrase typed' { [Input]::Click(700, 329); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('Test-passphrase-2026'); [Input]::Click(700, 385); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('Test-passphrase-2026') } 2
   Step 'set database passphrase clicked' { [Input]::Click(718, 668) } 4
-  Step 'encrypt clicked' { [Input]::Click(754, 472) } 20
-  Step 'main button clicked (1)' { [Input]::Click(718, 668) } 8
-  Step 'main button clicked (2)' { [Input]::Click(718, 668) } 8
-  Step 'main button clicked (3)' { [Input]::Click(718, 668) } 8
+  Step 'encrypt clicked' { [Input]::Click(754, 472) } 30
+  Step 'database encrypted OK clicked' { [Input]::Click(522, 428) } 5
+  $settings = Join-Path $env:APPDATA 'SimpleX\settings.properties'
+  for ($i = 1; $i -le 6; $i++) {
+    $stage = (Select-String -Path $settings -Pattern '^OnboardingStage=(.*)$' -ErrorAction SilentlyContinue | ForEach-Object { $_.Matches[0].Groups[1].Value })
+    Write-Check "onboarding stage before click $i" $stage
+    if ($stage -eq 'OnboardingComplete') { break }
+    Step "main button clicked ($i)" { [Input]::Click(718, 668) } 8
+  }
+  Write-Check 'onboarding stage' (Select-String -Path $settings -Pattern '^OnboardingStage=(.*)$' | ForEach-Object { $_.Matches[0].Groups[1].Value })
   Step 'peer address opened as a link' { Start-Process $exe -ArgumentList "`"$link`"" } 10
   Step 'use current profile clicked' { [Input]::Click(522, 422) } 5
   $connected = Wait-PeerEvent '"type":"contactConnected"' 120
