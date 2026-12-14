@@ -44,11 +44,11 @@ jobs:
             echo "    ghc-options: -optc-D__STDC_NO_ATOMICS__" >> cabal.project
           fi
           cat cabal.project
-          cabal build -j text:tests
+          cabal build -j test:tests
           obj=$(find dist-newstyle -name 'measure_off*.o' | head -1)
           echo "object: $obj"
           nm "$obj" | grep -i 'measure_off\|avx512' || true
-          cabal test -j text:tests --test-show-details=direct 2>&1 | tail -60
+          cabal test -j test:tests --test-show-details=direct 2>&1 | tail -60
 
   core-tests:
     strategy:
@@ -56,7 +56,7 @@ jobs:
       matrix:
         include:
           - name: base
-            ref: e574221e169a
+            ref: e574221e169a115bd4b23849eb519574645e32d2
             text_fix: false
           - name: combined
             ref: nd/windows-start-combined
@@ -111,8 +111,10 @@ jobs:
           fi
           cat cabal.project.local
           sed -i "s/, unix /--, unix /" simplex-chat.cabal
+          rm -rf dist-newstyle/src/direct-sq* dist-newstyle/src/simplexmq* dist-newstyle/src/hs-jpeg-t* dist-newstyle/src/JuicyPixe*
           cabal build -j --enable-tests --ghc-options=-O0 test:simplex-chat-test
-          bin=$(cabal list-bin --enable-tests --ghc-options=-O0 simplex-chat-test | tail -n 1)
+          rm -rf dist-newstyle/src/direct-sq* dist-newstyle/src/simplexmq* dist-newstyle/src/hs-jpeg-t* dist-newstyle/src/JuicyPixe*
+          bin=$(find dist-newstyle/build -type f -name simplex-chat-test.exe | head -1)
           echo "BIN=$bin" >> $GITHUB_ENV
           plan=dist-newstyle/cache/plan.json
           python3 -c "import json;p=json.load(open('$plan'));[print(u['pkg-name'],u.get('pkg-version'),u['type'],u.get('style')) for u in p['install-plan'] if u.get('pkg-name') in ('text','parsec')]" || true
