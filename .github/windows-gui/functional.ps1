@@ -112,6 +112,11 @@ try {
   Step 'main button clicked (1)' { [Input]::Click(718, 668) } 8
   Step 'main button clicked (2)' { [Input]::Click(718, 668) } 8
   Step 'main button clicked (3)' { [Input]::Click(718, 668) } 8
+  Step 'peer address opened as a link' { Start-Process $exe -ArgumentList "`"$link`"" } 10
+  Step 'after 10 more seconds' { } 10
+  $connected = Wait-PeerEvent '"type":"contactConnected"' 60
+  Write-Check 'peer: contact connected' ([bool]$connected)
+  Save-Screenshot 'after waiting for the connection'
   Write-Check 'app running' (-not $app.HasExited)
   Receive-Pending 1000
 } finally {
