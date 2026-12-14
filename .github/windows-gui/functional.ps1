@@ -13,7 +13,12 @@ using System.Runtime.InteropServices;
 public static class Input {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
-  public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
+  public static void Click(int x, int y) {
+    SetCursorPos(x - 5, y - 5); System.Threading.Thread.Sleep(150);
+    SetCursorPos(x, y); System.Threading.Thread.Sleep(250);
+    mouse_event(2, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(120);
+    mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+  }
 }
 '@
 
@@ -136,7 +141,7 @@ try {
   Write-Check 'peer: picture upload complete' ([bool]$uploaded)
   Start-Sleep -Seconds 20
   Save-Screenshot 'app after the peer sent a message and a picture'
-  Step 'chat with bob opened' { [Input]::Click(200, 395) } 8
+  Step 'chat with bob opened' { [Input]::Click(114, 379) } 8
   Step 'reply typed' { [Input]::Click(700, 690); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('hello from alice') } 2
   Step 'enter pressed' { [System.Windows.Forms.SendKeys]::SendWait('{ENTER}') } 5
   $reply = Wait-PeerEvent '"text":"hello from alice"' 90
