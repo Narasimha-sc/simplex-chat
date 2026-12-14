@@ -141,7 +141,7 @@ try {
   Write-Check 'peer: picture upload complete' ([bool]$uploaded)
   Start-Sleep -Seconds 20
   Save-Screenshot 'app after the peer sent a message and a picture'
-  Step 'chat with bob opened' { [Input]::Click(114, 379) } 8
+  Step 'chat with bob opened' { [Input]::Click(114, 379); Start-Sleep 2; [Input]::Click(114, 379) } 8
   Step 'reply typed' { [Input]::Click(700, 690); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('hello from alice') } 2
   Step 'enter pressed' { [System.Windows.Forms.SendKeys]::SendWait('{ENTER}') } 5
   $reply = Wait-PeerEvent '"text":"hello from alice"' 90
