@@ -1,0 +1,134 @@
+name: win-core-tests
+run-name: "Windows core tests: ${{ github.sha }}"
+
+on:
+  push:
+    branches: [nd/win-core-tests]
+
+permissions:
+  contents: read
+
+jobs:
+  text-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [shipped, no-avx512]
+    name: text-2.0.2 tests (${{ matrix.variant }})
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: simplex-chat/setup-haskell-action@v2
+        with:
+          ghc-version: 9.6.3
+          cabal-version: 3.10.2.0
+
+      - name: CPU and AVX-512 state
+        shell: pwsh
+        run: |
+          Add-Type 'using System; using System.Runtime.InteropServices; public static class X { [DllImport("kernel32.dll")] public static extern ulong GetEnabledXStateFeatures(); }'
+          (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+          $x = [X]::GetEnabledXStateFeatures()
+          "XState features enabled by Windows: {0:X}; AVX-512 enabled: {1}" -f $x, (($x -band 0xE0) -eq 0xE0)
+
+      - name: Build and run the text test suite
+        shell: bash
+        run: |
+          cabal update
+          cabal get text-2.0.2
+          cd text-2.0.2
+          echo "packages: ." > cabal.project
+          echo "tests: True" >> cabal.project
+          if [ "${{ matrix.variant }}" = no-avx512 ]; then
+            echo "package text" >> cabal.project
+            echo "    ghc-options: -optc-D__STDC_NO_ATOMICS__" >> cabal.project
+          fi
+          cat cabal.project
+          cabal build -j text:tests
+          obj=$(find dist-newstyle -name 'measure_off*.o' | head -1)
+          echo "object: $obj"
+          nm "$obj" | grep -i 'measure_off\|avx512' || true
+          cabal test -j text:tests --test-show-details=direct 2>&1 | tail -60
+
+  core-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: base
+            ref: e574221e169a
+            text_fix: false
+          - name: combined
+            ref: nd/windows-start-combined
+            text_fix: true
+    name: core tests (${{ matrix.name }})
+    runs-on: windows-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Narasimha-sc/simplex-chat
+          ref: ${{ matrix.ref }}
+          submodules: recursive
+
+      - name: Prepare build
+        uses: ./.github/actions/prepare-build
+        with:
+          java_ver: 17
+          ghc_ver: 9.6.3
+          github_ref: refs/heads/win-core-tests
+
+      - name: Setup MSYS2
+        uses: simplex-chat/setup-msys2@v2
+        with:
+          msystem: ucrt64
+          update: true
+          install: >-
+            git
+            perl
+            make
+            zip
+          pacboy: >-
+            toolchain:p
+            cmake:p
+
+      - name: Build tests
+        shell: msys2 {0}
+        run: |
+          export PATH=$PATH:/c/ghcup/bin:$(echo /c/tools/ghc-*/bin || echo)
+          scripts/desktop/prepare-openssl-windows.sh
+          openssl_windows_style_path=$(echo `pwd`/dist-newstyle/openssl-3.0.15 | sed 's#/\([a-zA-Z]\)#\1:#' | sed 's#/#\\#g')
+          rm cabal.project.local 2>/dev/null || true
+          echo "ignore-project: False" >> cabal.project.local
+          echo "package direct-sqlcipher" >> cabal.project.local
+          echo "    flags: +openssl" >> cabal.project.local
+          echo "    extra-include-dirs: $openssl_windows_style_path\include" >> cabal.project.local
+          echo "    extra-lib-dirs: $openssl_windows_style_path" >> cabal.project.local
+          if ${{ matrix.text_fix }}; then
+            echo "constraints: text source, text ==2.0.2" >> cabal.project.local
+            echo "package text" >> cabal.project.local
+            echo "    ghc-options: -optc-D__STDC_NO_ATOMICS__" >> cabal.project.local
+          fi
+          cat cabal.project.local
+          sed -i "s/, unix /--, unix /" simplex-chat.cabal
+          cabal build -j --enable-tests --ghc-options=-O0 test:simplex-chat-test
+          bin=$(cabal list-bin --enable-tests --ghc-options=-O0 simplex-chat-test | tail -n 1)
+          echo "BIN=$bin" >> $GITHUB_ENV
+          plan=dist-newstyle/cache/plan.json
+          python3 -c "import json;p=json.load(open('$plan'));[print(u['pkg-name'],u.get('pkg-version'),u['type'],u.get('style')) for u in p['install-plan'] if u.get('pkg-name') in ('text','parsec')]" || true
+
+      - name: Run tests
+        shell: msys2 {0}
+        run: |
+          mkdir -p tests/tmp
+          timeout 150m "$BIN" --fail-on=empty \
+            -m "SimpleX chat markdown" -m "JSON Tests" -m "SimpleX chat view" -m "SimpleX chat protocol" \
+            -m "Valid names" -m "Message batching" -m "Mobile API Tests" \
+            -m "/SimpleX chat client/direct tests/" -m "/SimpleX chat client/group tests/" 2>&1 | tee test-output.txt | tail -80 || true
+          grep -E '^[0-9]+ examples' test-output.txt || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: core-tests-${{ matrix.name }}
+          path: test-output.txt
