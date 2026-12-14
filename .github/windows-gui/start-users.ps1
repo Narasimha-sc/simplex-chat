@@ -3,6 +3,7 @@ param(
   [string]$MsiDir = '',
   [switch]$CyrillicInstallDir,
   [switch]$Utf8Manifest,
+  [switch]$DenyJnaTemp,
   [string]$Work = 'C:\msitest'
 )
 
@@ -88,6 +89,46 @@ function Start-AsUser([string]$Name, $Password, [string]$File, [string]$Argument
   [System.Diagnostics.Process]::Start($psi)
 }
 
+function Invoke-AsUser([string]$Name, $Password, [string]$UserHome, [string]$Command) {
+  $p = Start-AsUser $Name $Password 'cmd.exe' "/c $Command" $UserHome
+  $p.WaitForExit()
+}
+
+function Set-UserDarkMode([string]$Name, $Password, [string]$UserHome, [bool]$Dark) {
+  $value = if ($Dark) { 0 } else { 1 }
+  Invoke-AsUser $Name $Password $UserHome "reg add HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize /v AppsUseLightTheme /t REG_DWORD /d $value /f"
+}
+
+function Get-UserRegistry([string]$Name, $Password, [string]$UserHome, [string]$Key) {
+  $file = Join-Path $UserHome 'AppData\Local\Temp\reg.txt'
+  Invoke-AsUser $Name $Password $UserHome "reg query `"HKCU\$Key`" > `"$file`" 2>&1"
+  ((@(Get-Content -LiteralPath $file -ErrorAction SilentlyContinue | Where-Object { $_.Trim() })) -join ' / ')
+}
+
+# average luminance 0-255 of the window below its title bar
+function Get-WindowBrightness([IntPtr]$Handle) {
+  $el = [System.Windows.Automation.AutomationElement]::FromHandle($Handle)
+  $r = $el.Current.BoundingRectangle
+  $x = [int]$r.Left + 10; $y = [int]$r.Top + 50; $w = [int]$r.Width - 20; $h = [int]$r.Height - 60
+  if ($w -le 0 -or $h -le 0) { return -1 }
+  $bmp = New-Object System.Drawing.Bitmap $w, $h
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.CopyFromScreen($x, $y, 0, 0, $bmp.Size)
+  $sum = 0.0; $n = 0
+  for ($i = 0; $i -lt $w; $i += 8) { for ($j = 0; $j -lt $h; $j += 8) {
+    $c = $bmp.GetPixel($i, $j); $sum += 0.299 * $c.R + 0.587 * $c.G + 0.114 * $c.B; $n++ } }
+  $g.Dispose(); $bmp.Dispose()
+  [math]::Round($sum / $n)
+}
+
+# java.lang.String.hashCode of the user name, as JNA names its folder jna-<hash>
+function Get-JavaHash([string]$s) {
+  [int64]$h = 0
+  foreach ($ch in $s.ToCharArray()) { $h = (31 * $h + [int64][int]$ch) % [int64]4294967296 }
+  if ($h -ge [int64]2147483648) { $h -= [int64]4294967296 }
+  $h
+}
+
 function Test-StartAs([string]$Tag, [string]$Name, [bool]$Admin) {
   Write-Host "=== $Tag ($Name, admin: $Admin)"
   Write-Check "$Tag - user name" $Name
@@ -105,6 +146,13 @@ function Test-StartAs([string]$Tag, [string]$Name, [bool]$Admin) {
   $envText = Get-Content -LiteralPath $envFile -Encoding Unicode -ErrorAction SilentlyContinue
   Write-Check "$Tag - environment of the user's processes" ((@($envText | Where-Object { $_ -match '^(USERNAME|USERPROFILE|APPDATA|LOCALAPPDATA|TEMP|TMP)=' })) -join '; ')
 
+  Set-UserDarkMode $Name $password $userHome $true
+  if ($DenyJnaTemp) {
+    $jnaDir = Join-Path $temp ('jna-' + (Get-JavaHash $Name))
+    New-Item -ItemType Directory -Force $jnaDir | Out-Null
+    icacls $jnaDir /deny "${env:COMPUTERNAME}\${Name}:(OI)(CI)(W)" | Out-Null
+    Write-Check "$Tag - JNA temp folder made unwritable" ((icacls $jnaDir | Select-Object -First 3) -join ' / ')
+  }
   $out = Join-Path $temp 'simplex-out.txt'
   $app = Start-AsUser $Name $password 'cmd.exe' "/c `"`"$Exe`" > `"$out`" 2>&1`"" $userHome
   Start-Sleep -Seconds 90
@@ -121,6 +169,20 @@ function Test-StartAs([string]$Tag, [string]$Name, [bool]$Admin) {
     Save-Screenshot "$Tag - SimpleX window '$($w.Name)' in front"
   }
   if (-not $simplexWindows) { Save-Screenshot "$Tag - 90 s after starting SimpleX, no SimpleX window" }
+  $main = $simplexWindows | Where-Object { $_.Name -eq 'SimpleX' } | Select-Object -First 1
+  if ($main) {
+    Write-Check "$Tag - window brightness with Windows dark mode" (Get-WindowBrightness ([IntPtr]$main.Handle))
+    Set-UserDarkMode $Name $password $userHome $false
+    Start-Sleep -Seconds 15
+    Write-Check "$Tag - window brightness after switching Windows to light mode" (Get-WindowBrightness ([IntPtr]$main.Handle))
+    Save-Screenshot "$Tag - after switching Windows to light mode"
+    Set-UserDarkMode $Name $password $userHome $true
+    Start-Sleep -Seconds 15
+    Write-Check "$Tag - window brightness after switching Windows back to dark mode" (Get-WindowBrightness ([IntPtr]$main.Handle))
+  }
+  foreach ($scheme in 'simplex', 'simplexchat') {
+    Write-Check "$Tag - registered $scheme`: link command" (Get-UserRegistry $Name $password $userHome "Software\Classes\$scheme\shell\open\command")
+  }
   $procs = @(Get-CimInstance Win32_Process -Filter "Name='SimpleX.exe'")
   Write-Check "$Tag - SimpleX processes running after 90 s" $procs.Count
   foreach ($p in $procs) {
