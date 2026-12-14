@@ -12,7 +12,7 @@ on:
         required: true
         default: all
         type: choice
-        options: [all, everything, uninstall-desktop, update-desktop, update-same-build, default-folder, profile-folder, appdata-folder, start-users, start-users-cyrillic-dir, start-users-cyrillic-dir-utf8]
+        options: [all, everything, uninstall-desktop, update-desktop, update-same-build, default-folder, profile-folder, appdata-folder, start-users, start-users-cyrillic-dir, start-users-cyrillic-dir-utf8, functional]
       label:
         description: "Free text shown in the run name"
         required: false
@@ -85,8 +85,18 @@ jobs:
           New-Item -ItemType Directory -Force C:\msitest | Out-Null
           & .github/windows-gui/start-users.ps1 -MsiUrl $env:MSI_URL -MsiDir $env:MSI_DIR -CyrillicInstallDir:$('${{ inputs.scenario }}'.StartsWith('start-users-cyrillic-dir')) -Utf8Manifest:$('${{ inputs.scenario }}' -eq 'start-users-cyrillic-dir-utf8')
 
+      - name: Use the app with a CLI peer
+        if: inputs.scenario == 'functional'
+        shell: pwsh
+        env:
+          MSI_URL: ${{ inputs.new_msi_url }}
+          MSI_DIR: ${{ inputs.new_msi_run_id != '' && 'C:\msitest\artifact' || '' }}
+        run: |
+          New-Item -ItemType Directory -Force C:\msitest | Out-Null
+          & .github/windows-gui/functional.ps1 -MsiUrl $env:MSI_URL -MsiDir $env:MSI_DIR
+
       - name: Run scenarios
-        if: ${{ !startsWith(inputs.scenario, 'start-users') }}
+        if: ${{ !startsWith(inputs.scenario, 'start-users') && inputs.scenario != 'functional' }}
         shell: pwsh
         env:
           SCENARIO: ${{ inputs.scenario }}
