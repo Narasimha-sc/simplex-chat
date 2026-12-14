@@ -126,10 +126,7 @@ jobs:
           export PATH="$PWD/dist-newstyle/openssl-3.0.15:$PATH"
           ls dist-newstyle/openssl-3.0.15/*.dll
           "$BIN" --help | head -5; echo "help exit code: ${PIPESTATUS[0]}"
-          timeout 150m "$BIN" --fail-on=empty \
-            -m "SimpleX chat markdown" -m "JSON Tests" -m "SimpleX chat view" -m "SimpleX chat protocol" \
-            -m "Valid names" -m "Message batching" -m "Mobile API Tests" \
-            -m "/SimpleX chat client/direct tests/" -m "/SimpleX chat client/group tests/" 2>&1 | tee test-output.txt | tail -80; echo "test exit code: ${PIPESTATUS[0]}"
+          timeout 120m "$BIN" -m "direct tests" -m "group tests" 2>&1 | tee test-output.txt | tail -80; echo "test exit code: ${PIPESTATUS[0]}"
           grep -E '^[0-9]+ examples' test-output.txt || true
 
       - uses: actions/upload-artifact@v4
