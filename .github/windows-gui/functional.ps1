@@ -130,7 +130,14 @@ try {
   Write-Check 'peer: picture upload complete' ([bool]$uploaded)
   Start-Sleep -Seconds 20
   Save-Screenshot 'app after the peer sent a message and a picture'
-  Step 'first chat clicked' { [Input]::Click(200, 60) } 8
+  Step 'chat with bob opened' { [Input]::Click(200, 395) } 8
+  Step 'reply typed' { [Input]::Click(700, 690); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('hello from alice') } 2
+  Step 'enter pressed' { [System.Windows.Forms.SendKeys]::SendWait('{ENTER}') } 5
+  $reply = Wait-PeerEvent '"text":"hello from alice"' 90
+  Write-Check 'peer: reply from the app received' ([bool]$reply)
+  Save-Screenshot 'chat after the reply'
+  $files = Join-Path $env:APPDATA 'SimpleX\simplex_v1_files'
+  Write-Check 'app: received files' ((@(Get-ChildItem $files -File -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) ($($_.Length) bytes)" })) -join ', ')
   Write-Check 'app running' (-not $app.HasExited)
   Receive-Pending 1000
 } finally {
