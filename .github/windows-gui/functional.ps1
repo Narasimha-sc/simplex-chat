@@ -29,34 +29,27 @@ function Step([string]$Caption, [scriptblock]$Action, [int]$Wait = 4) {
   Save-Screenshot $Caption
 }
 
-# The peer: a CLI client with its own profile and an address, driven over its WebSocket API
-$peerDir = Join-Path $Work 'peer'
-New-Item -ItemType Directory -Force $peerDir | Out-Null
-$cli = Join-Path $Work 'simplex-chat.exe'
-Invoke-WebRequest 'https://github.com/simplex-chat/simplex-chat/releases/download/v7.1.5/simplex-chat-windows-x86-64' -OutFile $cli
-$peer = Start-Process $cli -ArgumentList @('-d', "$peerDir\bob", '-p', '5225', '--user-display-name', 'bob') -PassThru -RedirectStandardOutput "$peerDir\out.txt" -RedirectStandardError "$peerDir\err.txt"
-Start-Sleep -Seconds 15
-
 $script:ws = New-Object System.Net.WebSockets.ClientWebSocket
 $script:ws.Options.KeepAliveInterval = [TimeSpan]::FromSeconds(30)
-$script:ws.ConnectAsync([Uri]'ws://127.0.0.1:5225', [Threading.CancellationToken]::None).Wait()
 $script:events = New-Object System.Collections.ArrayList
 $script:corr = 0
+$script:buf = New-Object byte[] 4194304
+$script:seg = New-Object System.ArraySegment[byte] -ArgumentList @(, $script:buf)
+$script:pending = $null
+$script:partial = New-Object System.IO.MemoryStream
 function Receive-Pending([int]$Ms = 500) {
   while ($true) {
-    $buf = New-Object byte[] 1048576
-    $seg = New-Object System.ArraySegment[byte] -ArgumentList @(, $buf)
-    $text = ''
-    $task = $script:ws.ReceiveAsync($seg, [Threading.CancellationToken]::None)
-    if (-not $task.Wait($Ms)) { return }
-    $text += [Text.Encoding]::UTF8.GetString($buf, 0, $task.Result.Count)
-    while (-not $task.Result.EndOfMessage) {
-      $task = $script:ws.ReceiveAsync($seg, [Threading.CancellationToken]::None)
-      $task.Wait() | Out-Null
-      $text += [Text.Encoding]::UTF8.GetString($buf, 0, $task.Result.Count)
+    if (-not $script:pending) { $script:pending = $script:ws.ReceiveAsync($script:seg, [Threading.CancellationToken]::None) }
+    if (-not $script:pending.Wait($Ms)) { return }
+    $r = $script:pending.Result
+    $script:pending = $null
+    $script:partial.Write($script:buf, 0, $r.Count)
+    if ($r.EndOfMessage) {
+      $text = [Text.Encoding]::UTF8.GetString($script:partial.ToArray())
+      $script:partial.SetLength(0)
+      [void]$script:events.Add($text)
+      Add-Content -Encoding utf8 "$peerDir\events.jsonl" $text
     }
-    [void]$script:events.Add($text)
-    Add-Content -Encoding utf8 "$peerDir\events.jsonl" $text
   }
 }
 function Peer([string]$Cmd, [int]$TimeoutSec = 60) {
@@ -83,29 +76,41 @@ function Wait-PeerEvent([string]$Pattern, [int]$TimeoutSec = 120) {
   return $null
 }
 
-$addr = Peer '/ad'
-$link = [regex]::Match($addr, '"connFullLink":"([^"]+)"').Groups[1].Value
-if (-not $link) { $link = [regex]::Match($addr, '(https://[^"]+/a#[^"]+|simplex:/contact#[^"]+)').Groups[1].Value }
-Write-Check 'peer address' $link
-Peer '/auto_accept on' | Out-Null
+try {
+  $msi = Join-Path $Work 'simplex.msi'
+  if ($MsiDir) { Copy-Item (Get-ChildItem $MsiDir -Recurse -Filter *.msi | Select-Object -First 1).FullName $msi } else { Invoke-WebRequest $MsiUrl -OutFile $msi }
+  $p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn') -Wait -PassThru
+  Write-Check 'install exit code' $p.ExitCode
+  $exe = Join-Path $env:ProgramFiles 'SimpleX\SimpleX.exe'
 
-# The app under test
-$msi = Join-Path $Work 'simplex.msi'
-if ($MsiDir) { Copy-Item (Get-ChildItem $MsiDir -Recurse -Filter *.msi | Select-Object -First 1).FullName $msi } else { Invoke-WebRequest $MsiUrl -OutFile $msi }
-$p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn') -Wait -PassThru
-Write-Check 'install exit code' $p.ExitCode
-$exe = Join-Path $env:ProgramFiles 'SimpleX\SimpleX.exe'
-$app = Start-Process $exe -PassThru
-Start-Sleep -Seconds 45
-Save-Screenshot 'app started'
+  $peerDir = Join-Path $Work 'peer'
+  New-Item -ItemType Directory -Force $peerDir | Out-Null
+  $cli = Join-Path $peerDir 'simplex-chat.exe'
+  Invoke-WebRequest 'https://github.com/simplex-chat/simplex-chat/releases/download/v7.1.5/simplex-chat-windows-x86-64' -OutFile $cli
+  Copy-Item (Join-Path $env:ProgramFiles 'SimpleX\app\resources\libcrypto-3-x64.dll') $peerDir
+  $script:peer = Start-Process $cli -WorkingDirectory $peerDir -ArgumentList @('-d', "$peerDir\bob", '-p', '5225', '--user-display-name', 'bob') -PassThru -RedirectStandardOutput "$peerDir\out.txt" -RedirectStandardError "$peerDir\err.txt"
+  $deadline = (Get-Date).AddSeconds(90)
+  while ((Get-Date) -lt $deadline -and -not (Get-NetTCPConnection -LocalPort 5225 -State Listen -ErrorAction SilentlyContinue)) { Start-Sleep -Seconds 2 }
+  Write-Check 'peer listening on 5225' ([bool](Get-NetTCPConnection -LocalPort 5225 -State Listen -ErrorAction SilentlyContinue))
+  Write-Check 'peer process running' (-not $script:peer.HasExited)
+  $script:ws.ConnectAsync([Uri]'ws://127.0.0.1:5225', [Threading.CancellationToken]::None).Wait()
 
-Step 'create your profile clicked' { [Input]::Click(846, 668) }
-Step 'name typed' { [System.Windows.Forms.SendKeys]::SendWait('alice') } 2
-Step 'enter pressed' { [System.Windows.Forms.SendKeys]::SendWait('{ENTER}') } 8
-Step 'after 10 more seconds' { } 10
+  $addr = Peer '/ad' 120
+  $link = [regex]::Match($addr, '"connFullLink":"([^"]+)"').Groups[1].Value
+  Write-Check 'peer address' $link
+  Peer '/auto_accept on' | Out-Null
 
-Write-Check 'app running' (-not $app.HasExited)
-Receive-Pending 1000
-Get-Process -Name SimpleX -ErrorAction SilentlyContinue | Stop-Process -Force
-Stop-Process -Id $peer.Id -Force -ErrorAction SilentlyContinue
-Copy-Item "$peerDir\events.jsonl", "$peerDir\out.txt", "$peerDir\err.txt" $Evidence -ErrorAction SilentlyContinue
+  $app = Start-Process $exe -PassThru
+  Start-Sleep -Seconds 45
+  Save-Screenshot 'app started'
+  Step 'create your profile clicked' { [Input]::Click(846, 668) }
+  Step 'name typed' { [System.Windows.Forms.SendKeys]::SendWait('alice') } 2
+  Step 'enter pressed' { [System.Windows.Forms.SendKeys]::SendWait('{ENTER}') } 8
+  Step 'after 10 more seconds' { } 10
+  Write-Check 'app running' (-not $app.HasExited)
+  Receive-Pending 1000
+} finally {
+  Get-Process -Name SimpleX -ErrorAction SilentlyContinue | Stop-Process -Force
+  if ($script:peer) { Stop-Process -Id $script:peer.Id -Force -ErrorAction SilentlyContinue }
+  Copy-Item "$Work\peer\events.jsonl", "$Work\peer\out.txt", "$Work\peer\err.txt" $Evidence -ErrorAction SilentlyContinue
+}
