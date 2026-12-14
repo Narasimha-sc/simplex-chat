@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         ref: [e574221e169a115bd4b23849eb519574645e32d2, nd/windows-start-combined]
-    runs-on: macos-15
+    runs-on: macos-13
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -31,16 +31,16 @@ jobs:
       - name: Native libraries from the released DMG
         run: |
           uname -m
-          curl -fsSL -o app.dmg https://github.com/simplex-chat/simplex-chat/releases/download/v7.1.5/simplex-desktop-macos-aarch64.dmg
+          curl -fsSL -o app.dmg https://github.com/simplex-chat/simplex-chat/releases/download/v7.1.5/simplex-desktop-macos-x86_64.dmg
           hdiutil attach -nobrowse -mountpoint /tmp/dmg app.dmg
-          libs=apps/multiplatform/common/src/commonMain/cpp/desktop/libs/mac-aarch64
+          libs=apps/multiplatform/common/src/commonMain/cpp/desktop/libs/mac-x86_64
           mkdir -p $libs
           cp -R /tmp/dmg/SimpleX.app/Contents/app/resources/. $libs/
           hdiutil detach /tmp/dmg
           rm -f $libs/libapp-lib.dylib
           ls $libs | head -50
           mkdir -p apps/multiplatform/build/links
-          ln -sfn ../../common/src/commonMain/cpp/desktop/libs/mac-aarch64/ apps/multiplatform/build/links/macos-arm64
+          ln -sfn ../../common/src/commonMain/cpp/desktop/libs/mac-x86_64/ apps/multiplatform/build/links/macos-x64
 
       - name: Gradle task plan of packageDmg
         working-directory: apps/multiplatform
