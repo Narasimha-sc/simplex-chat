@@ -15,26 +15,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: 2012r2-a
-            config: 2012r2-combined
-            iso: https://go.microsoft.com/fwlink/p/?LinkID=2195443&clcid=0x409&culture=en-us&country=US
-            locale: en-US
-            minutes: 90
-          - name: 2012r2-b
-            config: 2012r2-combined
-            iso: https://go.microsoft.com/fwlink/p/?LinkID=2195443&clcid=0x409&culture=en-us&country=US
-            locale: en-US
-            minutes: 90
-          - name: "2016"
-            config: 2016-combined
-            iso: https://go.microsoft.com/fwlink/p/?LinkID=2195174&clcid=0x409&culture=en-us&country=US
+          - name: win10-theme
+            config: win10-theme
+            iso: https://go.microsoft.com/fwlink/p/?LinkID=2208844&clcid=0x409&culture=en-us&country=US
             locale: en-US
             minutes: 120
-          - name: 2022-cp1251
-            config: 2022-cp1251-combined
-            iso: https://go.microsoft.com/fwlink/p/?LinkID=2195280&clcid=0x409&culture=en-us&country=US
-            locale: ru-RU
-            minutes: 150
+            edition: ENTERPRISE
+            template: autounattend-client.xml
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 200
@@ -83,6 +70,9 @@ jobs:
           ls -l msis-needed
 
       - name: Windows VM
+        env:
+          EDITION: ${{ matrix.edition }}
+          TEMPLATE: ${{ matrix.template }}
         run: bash vm/run-vm.sh "${{ matrix.iso }}" "${{ matrix.locale }}" vm/configs/${{ matrix.config }}.json msis-needed ${{ matrix.minutes }}
 
       - uses: actions/upload-artifact@v4

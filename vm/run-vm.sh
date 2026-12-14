@@ -27,18 +27,19 @@ sudo mkdir -p /mnt/iso
 sudo mount -o loop,ro $W/win.iso /mnt/iso
 WIM=$(ls /mnt/iso/sources/install.wim /mnt/iso/sources/install.esd 2>/dev/null | head -1)
 wiminfo "$WIM" > $OUT/wiminfo.txt
-INDEX=$(python3 - $OUT/wiminfo.txt <<'EOF'
+INDEX=$(python3 - $OUT/wiminfo.txt "${EDITION:-DATACENTER}" <<'EOF'
 import re, sys
 blocks = re.split(r'\n(?=Index:)', open(sys.argv[1]).read())
+edition = sys.argv[2]
 best = None
 for b in blocks:
     f = dict(re.findall(r'^([A-Za-z ]+):\s*(.*)$', b, re.M))
     if 'Index' not in f:
         continue
     name = f.get('Name', '').upper()
-    datacenter = 'DATACENTER' in name or 'DATACENTER' in f.get('Edition ID', '').upper()
+    matches = edition in name or edition in f.get('Edition ID', '').upper()
     core = 'CORE' in name or f.get('Installation Type', '').strip() == 'Server Core'
-    if datacenter and not core:
+    if matches and not core:
         best = f['Index']
 print(best or '')
 EOF
@@ -49,7 +50,7 @@ test -n "$INDEX"
 sudo umount /mnt/iso
 
 mkdir -p $W/unattend
-sed -e "s/__IMAGE_INDEX__/$INDEX/" -e "s/__SYSTEM_LOCALE__/$LOCALE/" $SRC/autounattend.xml > $W/unattend/autounattend.xml
+sed -e "s/__IMAGE_INDEX__/$INDEX/" -e "s/__SYSTEM_LOCALE__/$LOCALE/" $SRC/${TEMPLATE:-autounattend.xml} > $W/unattend/autounattend.xml
 xorriso -as mkisofs -quiet -J -r -V UNATTEND -o $W/unattend.iso $W/unattend
 
 truncate -s 3G $W/data.img

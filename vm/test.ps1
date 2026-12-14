@@ -70,6 +70,32 @@ function StartAs([string]$name, $password, [string]$file, [string]$arguments, [s
   [System.Diagnostics.Process]::Start($psi)
 }
 
+function RunAs([string]$name, $password, [string]$userDir, [string]$command) {
+  $p = StartAs $name $password 'cmd.exe' "/c $command" $userDir
+  $p.WaitForExit()
+}
+function SetDark([string]$name, $password, [string]$userDir, [bool]$dark) {
+  $v = if ($dark) { 0 } else { 1 }
+  RunAs $name $password $userDir "reg add HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize /v AppsUseLightTheme /t REG_DWORD /d $v /f"
+}
+function UserRegistry([string]$name, $password, [string]$userDir, [string]$key) {
+  $file = Join-Path $userDir 'AppData\Local\Temp\reg.txt'
+  RunAs $name $password $userDir "reg query `"HKCU\$key`" > `"$file`" 2>&1"
+  ((@(Get-Content -LiteralPath $file -ErrorAction SilentlyContinue | Where-Object { $_.Trim() })) -join ' / ')
+}
+function Brightness([IntPtr]$handle) {
+  $r = [System.Windows.Automation.AutomationElement]::FromHandle($handle).Current.BoundingRectangle
+  $x = [int]$r.Left + 10; $y = [int]$r.Top + 50; $w = [int]$r.Width - 20; $h = [int]$r.Height - 60
+  if ($w -le 0 -or $h -le 0) { return -1 }
+  $bmp = New-Object System.Drawing.Bitmap $w, $h
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.CopyFromScreen($x, $y, 0, 0, $bmp.Size)
+  $sum = 0.0; $n = 0
+  for ($i = 0; $i -lt $w; $i += 8) { for ($j = 0; $j -lt $h; $j += 8) { $c = $bmp.GetPixel($i, $j); $sum += 0.299 * $c.R + 0.587 * $c.G + 0.114 * $c.B; $n++ } }
+  $g.Dispose(); $bmp.Dispose()
+  [math]::Round($sum / $n)
+}
+
 # A crash ends the process at once and is logged as Application Error, without a dialog
 New-Item -Force 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting' | Out-Null
 Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting' -Name DontShowUI -Value 1 -Type DWord
@@ -119,6 +145,7 @@ foreach ($case in $cfg.cases) {
     $temp = Join-Path $u.Home 'AppData\Local\Temp'
     New-Item -ItemType Directory -Force $temp | Out-Null
     $appOut = Join-Path $temp 'simplex-out.txt'
+    if ($cfg.theme) { SetDark $u.Name $u.Password $u.Home $true }
     $since = Get-Date
     StartAs $u.Name $u.Password 'cmd.exe' "/c `"`"$exe`" > `"$appOut`" 2>&1`"" $u.Home | Out-Null
     Start-Sleep -Seconds 120
@@ -135,6 +162,23 @@ foreach ($case in $cfg.cases) {
       Shot "$tag $($u.Tag) SimpleX window $($w.Name)"
     }
     if (-not $sx) { Shot "$tag $($u.Tag) no SimpleX window" }
+    $main = $sx | Where-Object { $_.Name -eq 'SimpleX' } | Select-Object -First 1
+    if ($cfg.theme -and $main) {
+      Check "$t - window brightness with Windows dark mode" (Brightness ([IntPtr]$main.Handle))
+      SetDark $u.Name $u.Password $u.Home $false
+      Start-Sleep -Seconds 15
+      Check "$t - window brightness after switching Windows to light mode" (Brightness ([IntPtr]$main.Handle))
+      Shot "$tag $($u.Tag) after switching Windows to light mode"
+      SetDark $u.Name $u.Password $u.Home $true
+      Start-Sleep -Seconds 15
+      Check "$t - window brightness after switching Windows back to dark mode" (Brightness ([IntPtr]$main.Handle))
+      Shot "$tag $($u.Tag) after switching Windows back to dark mode"
+    }
+    if ($cfg.theme) {
+      foreach ($scheme in 'simplex', 'simplexchat') {
+        Check "$t - registered $scheme`: link command" (UserRegistry $u.Name $u.Password $u.Home "Software\Classes\$scheme\shell\open\command")
+      }
+    }
     Check "$t - SimpleX processes running after 120 s" @(Get-Process -Name SimpleX -ErrorAction SilentlyContinue).Count
     $crashes = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error'; StartTime = $since } -ErrorAction SilentlyContinue |
       ForEach-Object { ($_.Message -split "`n" | Select-Object -First 8) -join ' / ' })

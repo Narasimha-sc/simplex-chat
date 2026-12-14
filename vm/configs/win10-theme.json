@@ -1,0 +1,26 @@
+{
+ "target": "win10-theme",
+ "theme": true,
+ "users": [
+  {
+   "tag": "ascii-user",
+   "name": "simplexuser",
+   "admin": false
+  },
+  {
+   "tag": "cyrillic-user",
+   "name": "Тест",
+   "admin": false
+  }
+ ],
+ "cases": [
+  {
+   "tag": "release-7.1.5",
+   "msi": "release.msi"
+  },
+  {
+   "tag": "combined",
+   "msi": "combined.msi"
+  }
+ ]
+}
