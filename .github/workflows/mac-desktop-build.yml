@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         ref: [e574221e169a115bd4b23849eb519574645e32d2, nd/windows-start-combined]
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
