@@ -1,0 +1,77 @@
+name: mac-desktop-build
+run-name: "macOS desktop build: ${{ github.sha }}"
+
+on:
+  push:
+    branches: [nd/mac-desktop-build]
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [master, nd/windows-start-combined]
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Narasimha-sc/simplex-chat
+          ref: ${{ matrix.ref }}
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: corretto
+          java-version: "17"
+
+      - name: Native libraries from the released DMG
+        run: |
+          uname -m
+          curl -fsSL -o app.dmg https://github.com/simplex-chat/simplex-chat/releases/download/v7.1.5/simplex-desktop-macos-aarch64.dmg
+          hdiutil attach -nobrowse -mountpoint /tmp/dmg app.dmg
+          libs=apps/multiplatform/common/src/commonMain/cpp/desktop/libs/mac-aarch64
+          mkdir -p $libs
+          cp -R /tmp/dmg/SimpleX.app/Contents/app/resources/. $libs/
+          hdiutil detach /tmp/dmg
+          rm -f $libs/libapp-lib.dylib
+          ls $libs | head -50
+          mkdir -p apps/multiplatform/build/links
+          ln -sfn ../../common/src/commonMain/cpp/desktop/libs/mac-aarch64/ apps/multiplatform/build/links/macos-arm64
+
+      - name: Gradle task plan of packageDmg
+        working-directory: apps/multiplatform
+        run: ./gradlew --no-daemon -q :desktop:packageDmg --dry-run | tee ../../task-plan.txt
+
+      - name: Build DMG
+        working-directory: apps/multiplatform
+        run: |
+          ./gradlew --no-daemon :desktop:packageDmg
+          ls -la release/main/dmg/
+
+      - name: Start the built app
+        run: |
+          hdiutil attach -nobrowse -mountpoint /tmp/built apps/multiplatform/release/main/dmg/*.dmg
+          cp -R /tmp/built/SimpleX.app /tmp/SimpleX.app
+          hdiutil detach /tmp/built
+          plutil -p /tmp/SimpleX.app/Contents/Info.plist | grep -E 'CFBundleShortVersionString|CFBundleIdentifier'
+          grep -E 'java-options' /tmp/SimpleX.app/Contents/app/SimpleX.cfg
+          /tmp/SimpleX.app/Contents/MacOS/SimpleX > app-out.txt 2>&1 &
+          APP=$!
+          sleep 60
+          screencapture -x app-60s.png || true
+          if kill -0 $APP 2>/dev/null; then echo "app running after 60 s"; else echo "app exited"; fi
+          kill $APP 2>/dev/null || true
+          head -40 app-out.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-${{ matrix.ref == 'master' && 'master' || 'combined' }}
+          path: |
+            task-plan.txt
+            app-out.txt
+            app-60s.png
