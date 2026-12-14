@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [e574221e169a, nd/windows-start-combined]
+        ref: [e574221e169a115bd4b23849eb519574645e32d2, nd/windows-start-combined]
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
@@ -70,7 +70,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mac-${{ matrix.ref == 'e574221e169a' && 'base' || 'combined' }}
+          name: mac-${{ matrix.ref == 'e574221e169a115bd4b23849eb519574645e32d2' && 'base' || 'combined' }}
           path: |
             task-plan.txt
             app-out.txt
