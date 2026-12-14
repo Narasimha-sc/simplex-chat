@@ -107,7 +107,8 @@ try {
   Step 'name typed' { [System.Windows.Forms.SendKeys]::SendWait('alice') } 2
   Step 'create profile clicked' { [Input]::Click(718, 668) } 8
   Step 'passphrase typed' { [Input]::Click(700, 329); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('Test-passphrase-2026'); [Input]::Click(700, 385); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('Test-passphrase-2026') } 2
-  Step 'set database passphrase clicked' { [Input]::Click(718, 668) } 10
+  Step 'set database passphrase clicked' { [Input]::Click(718, 668) } 4
+  Step 'encrypt clicked' { [Input]::Click(754, 472) } 20
   Step 'main button clicked (1)' { [Input]::Click(718, 668) } 8
   Step 'main button clicked (2)' { [Input]::Click(718, 668) } 8
   Step 'main button clicked (3)' { [Input]::Click(718, 668) } 8
