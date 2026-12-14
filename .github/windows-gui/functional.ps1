@@ -113,10 +113,24 @@ try {
   Step 'main button clicked (2)' { [Input]::Click(718, 668) } 8
   Step 'main button clicked (3)' { [Input]::Click(718, 668) } 8
   Step 'peer address opened as a link' { Start-Process $exe -ArgumentList "`"$link`"" } 10
-  Step 'after 10 more seconds' { } 10
-  $connected = Wait-PeerEvent '"type":"contactConnected"' 60
+  Step 'use current profile clicked' { [Input]::Click(522, 422) } 5
+  $connected = Wait-PeerEvent '"type":"contactConnected"' 120
   Write-Check 'peer: contact connected' ([bool]$connected)
-  Save-Screenshot 'after waiting for the connection'
+  Save-Screenshot 'after the connection'
+
+  $sent = Peer '@alice hello from bob'
+  Write-Check 'peer: text message sent' ($sent -match '"type":"newChatItems"')
+  $png = Join-Path $peerDir 'picture.png'
+  $bmp = New-Object System.Drawing.Bitmap 320, 200
+  $g = [System.Drawing.Graphics]::FromImage($bmp); $g.Clear([System.Drawing.Color]::DarkOrange); $g.Dispose()
+  $bmp.Save($png, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+  $fileSent = Peer "/img @alice $png" 60
+  Write-Check 'peer: picture sent' ($fileSent -match '"type":"newChatItems"')
+  $uploaded = Wait-PeerEvent '"type":"sndFileCompleteXFTP"' 120
+  Write-Check 'peer: picture upload complete' ([bool]$uploaded)
+  Start-Sleep -Seconds 20
+  Save-Screenshot 'app after the peer sent a message and a picture'
+  Step 'first chat clicked' { [Input]::Click(200, 60) } 8
   Write-Check 'app running' (-not $app.HasExited)
   Receive-Pending 1000
 } finally {
