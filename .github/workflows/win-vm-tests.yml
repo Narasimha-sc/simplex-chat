@@ -15,8 +15,28 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: win10-theme
-            config: win10-theme
+          - name: 2012r2-a
+            config: 2012r2-ghc914
+            iso: https://go.microsoft.com/fwlink/p/?LinkID=2195443&clcid=0x409&culture=en-us&country=US
+            locale: en-US
+            minutes: 90
+          - name: 2012r2-b
+            config: 2012r2-ghc914
+            iso: https://go.microsoft.com/fwlink/p/?LinkID=2195443&clcid=0x409&culture=en-us&country=US
+            locale: en-US
+            minutes: 90
+          - name: "2016"
+            config: 2016-ghc914
+            iso: https://go.microsoft.com/fwlink/p/?LinkID=2195174&clcid=0x409&culture=en-us&country=US
+            locale: en-US
+            minutes: 120
+          - name: 2022-cp1251
+            config: 2022-cp1251-ghc914
+            iso: https://go.microsoft.com/fwlink/p/?LinkID=2195280&clcid=0x409&culture=en-us&country=US
+            locale: ru-RU
+            minutes: 150
+          - name: win10
+            config: win10-ghc914
             iso: https://go.microsoft.com/fwlink/p/?LinkID=2208844&clcid=0x409&culture=en-us&country=US
             locale: en-US
             minutes: 120
@@ -37,33 +57,19 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: simplex-desktop-windows-x86_64-msi
-          run-id: 48877697614
+          run-id: 49904081988
           github-token: ${{ github.token }}
-          path: dl/pr8527
+          path: dl/master
       - uses: actions/download-artifact@v4
         with:
           name: simplex-desktop-windows-x86_64-msi
-          run-id: 48965658461
-          github-token: ${{ github.token }}
-          path: dl/pr8532
-      - uses: actions/download-artifact@v4
-        with:
-          name: simplex-desktop-windows-x86_64-msi
-          run-id: 49001213358
-          github-token: ${{ github.token }}
-          path: dl/pr8539
-      - uses: actions/download-artifact@v4
-        with:
-          name: simplex-desktop-windows-x86_64-msi
-          run-id: 49043735883
+          run-id: 49904094578
           github-token: ${{ github.token }}
           path: dl/combined
-
       - name: Collect MSIs
         run: |
           mkdir -p msis
-          curl -fsSL -o msis/release.msi https://github.com/simplex-chat/simplex-chat/releases/download/v7.1.5/simplex-desktop-windows-x86_64.msi
-          for pr in pr8527 pr8532 pr8539 combined; do cp dl/$pr/*.msi msis/$pr.msi; done
+          for b in master combined; do cp dl/$b/*.msi msis/$b.msi; done
           python3 -c "import json,sys; c=json.load(open(sys.argv[1])); print(' '.join(sorted({x['msi'] for x in c['cases']})))" vm/configs/${{ matrix.config }}.json > needed.txt
           mkdir -p msis-needed
           for m in $(cat needed.txt); do cp msis/$m msis-needed/; done
