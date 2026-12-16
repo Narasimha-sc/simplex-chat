@@ -26,7 +26,7 @@ jobs:
         uses: ./.github/actions/prepare-build
         with:
           java_ver: 17
-          ghc_ver: 9.6.3
+          ghc_ver: 9.14.2
           github_ref: refs/tags/vmsi-build
 
       - name: Configure pagefile (Windows)
