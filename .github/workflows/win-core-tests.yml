@@ -14,14 +14,14 @@ jobs:
       fail-fast: false
       matrix:
         variant: [shipped, no-avx512]
-    name: text-2.0.2 tests (${{ matrix.variant }})
+    name: text-2.1.4 tests (${{ matrix.variant }})
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
       - uses: simplex-chat/setup-haskell-action@v2
         with:
-          ghc-version: 9.6.3
-          cabal-version: 3.10.2.0
+          ghc-version: 9.14.2
+          cabal-version: 3.16.1.0
 
       - name: CPU and AVX-512 state
         shell: pwsh
@@ -35,8 +35,8 @@ jobs:
         shell: bash
         run: |
           cabal update
-          cabal get text-2.0.2
-          cd text-2.0.2
+          cabal get text-2.1.4
+          cd text-2.1.4
           echo "packages: ." > cabal.project
           echo "tests: True" >> cabal.project
           if [ "${{ matrix.variant }}" = no-avx512 ]; then
@@ -56,7 +56,7 @@ jobs:
       matrix:
         include:
           - name: base
-            ref: e574221e169a115bd4b23849eb519574645e32d2
+            ref: f596a3cacd06cc4a4dd2e66973d0d368e9fcad65
             text_fix: false
           - name: combined
             ref: nd/windows-start-combined
@@ -75,7 +75,7 @@ jobs:
         uses: ./.github/actions/prepare-build
         with:
           java_ver: 17
-          ghc_ver: 9.6.3
+          ghc_ver: 9.14.2
           github_ref: refs/heads/win-core-tests
 
       - name: Setup MSYS2
@@ -105,7 +105,7 @@ jobs:
           echo "    extra-include-dirs: $openssl_windows_style_path\include" >> cabal.project.local
           echo "    extra-lib-dirs: $openssl_windows_style_path" >> cabal.project.local
           if ${{ matrix.text_fix }}; then
-            echo "constraints: text source, text ==2.0.2" >> cabal.project.local
+            echo "constraints: text source, text ==2.1.4" >> cabal.project.local
             echo "package text" >> cabal.project.local
             echo "    ghc-options: -optc-D__STDC_NO_ATOMICS__" >> cabal.project.local
           fi
@@ -126,7 +126,9 @@ jobs:
           export PATH="$PWD/dist-newstyle/openssl-3.0.15:$PATH"
           ls dist-newstyle/openssl-3.0.15/*.dll
           "$BIN" --help | head -5; echo "help exit code: ${PIPESTATUS[0]}"
-          timeout 120m "$BIN" -m "direct tests" -m "group tests" 2>&1 | tee test-output.txt | tail -80; echo "test exit code: ${PIPESTATUS[0]}"
+          timeout 120m "$BIN" --fail-on=empty \
+            -m "SimpleX chat markdown" -m "JSON Tests" -m "SimpleX chat view" -m "SimpleX chat protocol" \
+            -m "Valid names" -m "Message batching" -m "Mobile API Tests" 2>&1 | tee test-output.txt | tail -80; echo "test exit code: ${PIPESTATUS[0]}"
           grep -E '^[0-9]+ examples' test-output.txt || true
 
       - uses: actions/upload-artifact@v4
