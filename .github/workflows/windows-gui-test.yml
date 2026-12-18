@@ -12,7 +12,7 @@ on:
         required: true
         default: all
         type: choice
-        options: [all, everything, uninstall-desktop, update-desktop, update-same-build, default-folder, profile-folder, appdata-folder, start-users, start-users-cyrillic-dir, start-users-cyrillic-dir-utf8, start-users-deny-jna, functional]
+        options: [all, everything, uninstall-desktop, update-desktop, update-same-build, default-folder, profile-folder, appdata-folder, start-users, start-users-cyrillic-dir, start-users-cyrillic-dir-utf8, start-users-deny-jna, functional, upgrade-db]
       label:
         description: "Free text shown in the run name"
         required: false
@@ -95,8 +95,19 @@ jobs:
           New-Item -ItemType Directory -Force C:\msitest | Out-Null
           & .github/windows-gui/functional.ps1 -MsiUrl $env:MSI_URL -MsiDir $env:MSI_DIR
 
+      - name: Upgrade over a database of the old version
+        if: inputs.scenario == 'upgrade-db'
+        shell: pwsh
+        env:
+          OLD_MSI_URL: ${{ inputs.old_msi_url }}
+          MSI_URL: ${{ inputs.new_msi_url }}
+          MSI_DIR: ${{ inputs.new_msi_run_id != '' && 'C:\msitest\artifact' || '' }}
+        run: |
+          New-Item -ItemType Directory -Force C:\msitest | Out-Null
+          & .github/windows-gui/upgrade-db.ps1 -OldMsiUrl $env:OLD_MSI_URL -MsiUrl $env:MSI_URL -MsiDir $env:MSI_DIR
+
       - name: Run scenarios
-        if: ${{ !startsWith(inputs.scenario, 'start-users') && inputs.scenario != 'functional' }}
+        if: ${{ !startsWith(inputs.scenario, 'start-users') && inputs.scenario != 'functional' && inputs.scenario != 'upgrade-db' }}
         shell: pwsh
         env:
           SCENARIO: ${{ inputs.scenario }}
