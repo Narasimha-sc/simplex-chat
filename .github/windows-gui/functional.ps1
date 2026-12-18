@@ -151,6 +151,8 @@ try {
   Write-Check 'app: received files' ((@(Get-ChildItem $files -File -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) ($($_.Length) bytes)" })) -join ', ')
   Write-Check 'app running' (-not $app.HasExited)
   Receive-Pending 1000
+  Step 'export: top bar chosen' { [Input]::Click(275, 583) } 4
+  Step 'export: user picture clicked' { [Input]::Click(36, 56) } 4
 } finally {
   Get-Process -Name SimpleX -ErrorAction SilentlyContinue | Stop-Process -Force
   if ($script:peer) { Stop-Process -Id $script:peer.Id -Force -ErrorAction SilentlyContinue }
