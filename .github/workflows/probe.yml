@@ -21,7 +21,7 @@ jobs:
             [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
           }
           '@
-          $GENERIC_READ = [uint32]0x80000000; $GENERIC_WRITE = [uint32]0x40000000
+          $GENERIC_READ = [uint32]2147483648; $GENERIC_WRITE = [uint32]1073741824
           $SHARE_READ = 1; $SHARE_WRITE = 2; $SHARE_DELETE = 4
           $dir = Join-Path $env:RUNNER_TEMP probe; New-Item -ItemType Directory $dir | Out-Null
           $db = Join-Path $dir 'chat.db'; [IO.File]::WriteAllBytes($db, [byte[]](1..200))
