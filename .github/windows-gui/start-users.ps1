@@ -101,8 +101,13 @@ function Set-UserDarkMode([string]$Name, $Password, [string]$UserHome, [bool]$Da
 
 function Get-UserRegistry([string]$Name, $Password, [string]$UserHome, [string]$Key) {
   $file = Join-Path $UserHome 'AppData\Local\Temp\reg.txt'
-  Invoke-AsUser $Name $Password $UserHome "reg query `"HKCU\$Key`" > `"$file`" 2>&1"
-  ((@(Get-Content -LiteralPath $file -ErrorAction SilentlyContinue | Where-Object { $_.Trim() })) -join ' / ')
+  Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+  Invoke-AsUser $Name $Password $UserHome "reg export `"HKCU\$Key`" `"$file`" /y > nul 2>&1"
+  $line = @(Get-Content -LiteralPath $file -Encoding Unicode -ErrorAction SilentlyContinue | Where-Object { $_ -like '@=*' })
+  if (-not $line) { return 'not registered' }
+  $value = $line[0].Substring(2).Trim('"').Replace('\\', '\').Replace('\"', '"')
+  $exe = if ($value -match '^"([^"]+)"') { $Matches[1] } else { $value }
+  "$value | program exists = $(Test-Path -LiteralPath $exe)"
 }
 
 # average luminance 0-255 of the window below its title bar
