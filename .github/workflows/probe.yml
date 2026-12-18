@@ -1,0 +1,41 @@
+name: win-copyfile-probe
+on:
+  push:
+    branches: [nd/win-copyfile-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    steps:
+      - shell: pwsh
+        run: |
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class K {
+            [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+            public static extern bool CopyFileW(string src, string dst, bool failIfExists);
+            [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+            public static extern IntPtr CreateFileW(string name, uint access, uint share, IntPtr sa, uint disp, uint flags, IntPtr tmpl);
+            [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
+          }
+          '@
+          $GENERIC_READ = [uint32]0x80000000; $GENERIC_WRITE = [uint32]0x40000000
+          $SHARE_READ = 1; $SHARE_WRITE = 2; $SHARE_DELETE = 4
+          $dir = Join-Path $env:RUNNER_TEMP probe; New-Item -ItemType Directory $dir | Out-Null
+          $db = Join-Path $dir 'chat.db'; [IO.File]::WriteAllBytes($db, [byte[]](1..200))
+          # holder: same flags as SQLite's winOpen for a read-write database
+          $holder = [K]::CreateFileW($db, $GENERIC_READ -bor $GENERIC_WRITE, $SHARE_READ -bor $SHARE_WRITE, [IntPtr]::Zero, 4, 0x80, [IntPtr]::Zero)
+          "holder handle valid: $($holder -ne [IntPtr]-1)"
+          function Try-Open($label, $share) {
+            $h = [K]::CreateFileW($db, $GENERIC_READ, $share, [IntPtr]::Zero, 3, 0x80, [IntPtr]::Zero)
+            $err = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+            if ($h -eq [IntPtr]-1) { "$label : FAILED, error $err" } else { "$label : opened"; [K]::CloseHandle($h) | Out-Null }
+          }
+          Try-Open 'read, share READ (file-io 0.1.6 ReadMode, directory 1.3.11 copyFile)' $SHARE_READ
+          Try-Open 'read, share READ|WRITE|DELETE (directory 1.3.8 openFileForRead)' ($SHARE_READ -bor $SHARE_WRITE -bor $SHARE_DELETE)
+          $ok = [K]::CopyFileW($db, (Join-Path $dir 'chat.db.bak'), $false); $err = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+          "CopyFileW (directory copyFileWithMetadata on Windows): $ok, error $err"
+          if ($ok) { "copy size: $((Get-Item (Join-Path $dir 'chat.db.bak')).Length)" }
+          [K]::CloseHandle($holder) | Out-Null
