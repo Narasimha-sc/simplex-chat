@@ -168,10 +168,10 @@ try {
   $exe = Join-Path $env:ProgramFiles 'SimpleX\SimpleX.exe'
   Check 'installed SimpleX.exe version' (Get-Item $exe).VersionInfo.ProductVersion
 
-  $cli = Join-Path $peerDir 'simplex-chat.exe'
-  Copy-Item $Cli $cli
+  $peerExe = Join-Path $peerDir 'simplex-chat.exe'
+  Copy-Item $Cli $peerExe
   Copy-Item (Join-Path $env:ProgramFiles 'SimpleX\app\resources\libcrypto-3-x64.dll') $peerDir
-  $script:peer = Start-Process $cli -WorkingDirectory $peerDir -ArgumentList @('-d', "$peerDir\bob", '-p', '5225', '--user-display-name', 'bob') -PassThru -RedirectStandardOutput "$peerDir\out.txt" -RedirectStandardError "$peerDir\err.txt"
+  $script:peer = Start-Process $peerExe -WorkingDirectory $peerDir -ArgumentList @('-d', "$peerDir\bob", '-p', '5225', '--user-display-name', 'bob') -PassThru -RedirectStandardOutput "$peerDir\out.txt" -RedirectStandardError "$peerDir\err.txt"
   $deadline = (Get-Date).AddSeconds(120)
   while ((Get-Date) -lt $deadline -and -not (Get-NetTCPConnection -LocalPort 5225 -State Listen -ErrorAction SilentlyContinue)) { Start-Sleep -Seconds 2 }
   Check 'peer listening on 5225' ([bool](Get-NetTCPConnection -LocalPort 5225 -State Listen -ErrorAction SilentlyContinue))
