@@ -1,0 +1,70 @@
+name: win10-voice-test
+run-name: "Windows voice messages: ${{ github.event.head_commit.message }}"
+
+on:
+  push:
+    branches: [nd/win10-voice-test]
+
+permissions:
+  contents: read
+
+env:
+  RELEASE: v7.1.10
+
+jobs:
+  win10-vm:
+    name: Windows 10 VM
+    if: ${{ !contains(github.event.head_commit.message, '[runner only]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-system-gui qemu-utils wimtools xorriso dosfstools socat pulseaudio pulseaudio-utils ffmpeg > /dev/null
+          df -h / /mnt || true
+
+      - name: Download the release
+        run: |
+          mkdir -p payload/msi payload/peer evidence
+          curl -fsSL -o payload/msi/simplex.msi https://github.com/simplex-chat/simplex-chat/releases/download/$RELEASE/simplex-desktop-windows-x86_64.msi
+          curl -fsSL -o payload/peer/simplex-chat.exe https://github.com/simplex-chat/simplex-chat/releases/download/$RELEASE/simplex-chat-windows-x86-64
+          sha256sum payload/msi/simplex.msi payload/peer/simplex-chat.exe | tee evidence/release-files.txt
+
+      - name: Windows 10 VM
+        run: bash vm/run-vm.sh "https://go.microsoft.com/fwlink/p/?LinkID=2208844&clcid=0x409&culture=en-us&country=US" payload 100
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-win10-vm
+          path: evidence
+
+  windows-runner:
+    name: Windows Server runner (no audio devices)
+    if: ${{ !contains(github.event.head_commit.message, '[vm only]') }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the release
+        shell: bash
+        run: |
+          mkdir -p /c/voicetest-in
+          curl -fsSL -o /c/voicetest-in/simplex.msi https://github.com/simplex-chat/simplex-chat/releases/download/$RELEASE/simplex-desktop-windows-x86_64.msi
+          curl -fsSL -o /c/voicetest-in/simplex-chat.exe https://github.com/simplex-chat/simplex-chat/releases/download/$RELEASE/simplex-chat-windows-x86-64
+
+      - name: Voice scenario
+        shell: powershell
+        run: |
+          & vm\voice.ps1 -Msi C:\voicetest-in\simplex.msi -Cli C:\voicetest-in\simplex-chat.exe -Tone (Resolve-Path vm\tone880.m4a).Path -Out C:\voicetest-evidence
+          Get-Content C:\voicetest-evidence\checks.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-windows-runner
+          path: C:\voicetest-evidence
