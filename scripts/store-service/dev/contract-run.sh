@@ -54,6 +54,7 @@ PROFILES="expects the profiles the mock makes up for its links; the service read
 MONERO="pays late in Monero, which the service credits only when BTCPay's Monero settled-confirmation threshold is 1 or more; the fake BTCPay's Monero fixture sets none"
 UNREGISTER="ends a registration with /control/unregister, which only the mock does; the service sets ended only in its hourly sweep or at a register check, which the run does not reach after an unregister"
 SALE="sets the sale's time, switch and testing token at /control/sale and closes waiting orders at /control/waiting-closed, which only the mock does; the service reads its sale from its ini at start"
+CARD_HELD="holds a card payment with /control/confirming, which the mock reports as paid in full; the service reports a card payment only once Stripe's intent has succeeded"
 
 EXCLUDED=(
   "the service's mode is at /api/config: open by default, codes once the mock takes codes only, the page the same in both" "$STATE"
@@ -147,13 +148,10 @@ EXCLUDED=(
   "a whole payment after the close, once credited, says so and offers a new invoice beside the refund" "$MONERO"
   "a registration ended in its dispute period is shown with Register with code alone, as the other endings are" "$MODE"
   "a registration ended in its dispute period is shown as ended on its order's page, in Your names and in Edit links, and its name is available again" "$UNREGISTER"
-  "a waiting order is paid another way in its place in the queue" "$SALE"
-  "a presale order waits in the queue with its place, and its payment opens on its page when the sale opens" "$SALE"
-  "the home's count of waiting orders follows an order into the queue and out of it, without a reload" "$SALE"
-  "in the presale the window holds the home down to its invest note, with the countdown on one line in a short window" "$SALE"
-  "when the sale opens, the countdown leaves the home, and the headline and the search stay in place" "$SALE"
-  "before the presale a search is by code only, and a testing link opens the sale for its tester at its time" "$SALE"
-  "the home is the countdown before the presale, and the search from it" "$SALE"
+  "a waiting order is paid another way on its page" "$SALE"
+  "a presale order waits in the queue, and its payment opens on its page when the sale opens" "$SALE"
+  "the page shows neither the count of waiting orders nor an order's place in the queue" "$SALE"
+  "Card payment not confirmed shows the name key once a payment is held, as Paying by card does" "$CARD_HELD"
 )
 
 RUN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/names-contract-run.XXXXXX")"
