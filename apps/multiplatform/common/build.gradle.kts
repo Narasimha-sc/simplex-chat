@@ -72,6 +72,7 @@ kotlin {
         implementation("com.godaddy.android.colorpicker:compose-color-picker-jvm:0.7.0")
         // Link Previews
         implementation("org.jsoup:jsoup:1.17.2")
+        implementation("com.squareup.okhttp3:okhttp:4.12.0")
         // Resources
         api("dev.icerock.moko:resources:0.27.1")
         api("dev.icerock.moko:resources-compose:0.27.1")
@@ -143,7 +144,6 @@ kotlin {
         implementation("uk.co.caprica:vlcj:4.8.3")
         implementation("net.java.dev.jna:jna:5.14.0")
         implementation(project(":external:nanohttpd"))
-        implementation("com.squareup.okhttp3:okhttp:4.12.0")
       }
     }
     val desktopTest by getting {
@@ -187,6 +187,7 @@ buildConfig {
     buildConfigField("int", "ANDROID_VERSION_CODE", "${extra["android.version_code"]}")
     buildConfigField("String", "DESKTOP_VERSION_NAME", "\"${extra["desktop.version_name"]}\"")
     buildConfigField("int", "DESKTOP_VERSION_CODE", "${extra["desktop.version_code"]}")
+    buildConfigField("String", "DESKTOP_UI_UPDATE_KEY", "\"${extra["desktop.ui_update_key"]}\"")
     buildConfigField("String", "DATABASE_BACKEND", "\"${extra["database.backend"]}\"")
     buildConfigField("Boolean", "SIMPLEX_ASSETS", "$hasSimplexAssets")
   }

@@ -517,7 +517,7 @@ private fun ItemViews(items: List<ChatItem>, layout: ChatLayoutMode, uriHandler:
 }
 
 @Composable
-private fun ChatWithItems(chatItems: List<ChatItem>, chat: State<Chat?>, composeState: MutableState<ComposeState> = remember { mutableStateOf(ComposeState(useLinkPreviews = true)) }) = BubblePreview {
+internal fun ChatWithItems(chatItems: List<ChatItem>, chat: State<Chat?>, composeState: MutableState<ComposeState> = remember { mutableStateOf(ComposeState(useLinkPreviews = true)) }) = BubblePreview {
   SimpleXTheme {
     ChatLayout(
       chatsCtx = remember { ChatModel.ChatsContext(secondaryContextFilter = null).also { it.chatItems.replaceAll(chatItems) } },

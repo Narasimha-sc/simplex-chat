@@ -465,6 +465,22 @@ fun ChatItemView(
                         showMenu.value = false
                       })
                     }
+                    val translation = LocalItemContext.current.translation
+                    val mc = cItem.content.msgContent
+                    if (translation != null && mc != null && cItem.meta.itemDeleted == null && !live && !cItem.meta.isLive) {
+                      val translated = translation.state.value
+                      if (shownTranslation(translated, cItem) != null) {
+                        ItemAction(stringResource(MR.strings.show_original), painterResource(MR.images.ic_translate), onClick = {
+                          translation.showOriginal()
+                          showMenu.value = false
+                        })
+                      } else if (translated !== ItemTranslation.InProgress && translatableText(mc.text, cItem.formattedText, cItem.markdownBlocks).translatable) {
+                        ItemAction(stringResource(MR.strings.translate_verb), painterResource(MR.images.ic_translate), onClick = {
+                          translation.translate(null)
+                          showMenu.value = false
+                        })
+                      }
+                    }
                     FullScreenItemAction()
                     if (cItem.file != null && (getLoadedFilePath(cItem.file) != null || (chatModel.connectedToRemote() && cachedRemoteReqs[cItem.file.fileSource] != false && cItem.file.loaded))) {
                       SaveContentItemAction(cItem, saveFileLauncher, showMenu)
