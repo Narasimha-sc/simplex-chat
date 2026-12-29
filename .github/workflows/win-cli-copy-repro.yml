@@ -1,0 +1,95 @@
+name: win-cli-copy-repro
+on:
+  push:
+    branches: [nd/win-copyfile-probe]
+permissions:
+  contents: read
+jobs:
+  repro:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $work = Join-Path $env:RUNNER_TEMP repro
+          New-Item -ItemType Directory $work | Out-Null
+          $dll = Get-ChildItem 'C:\Program Files\Git\mingw64\bin', 'C:\Program Files\OpenSSL\bin', 'C:\Program Files\OpenSSL-Win64\bin' -Filter libcrypto-3-x64.dll -ErrorAction SilentlyContinue | Select-Object -First 1
+          "libcrypto: $($dll.FullName)"
+          $tags = [ordered]@{ old = 'v7.0.4'; stable = 'v7.1.10'; beta = 'v7.2.0-beta.0' }
+          foreach ($n in $tags.Keys) {
+            $d = Join-Path $work "bin-$n"
+            New-Item -ItemType Directory $d | Out-Null
+            Invoke-WebRequest "https://github.com/simplex-chat/simplex-chat/releases/download/$($tags[$n])/simplex-chat-windows-x86-64" -OutFile (Join-Path $d 'simplex-chat.exe')
+            Copy-Item $dll.FullName $d
+            "$n = $($tags[$n]): $(& (Join-Path $d 'simplex-chat.exe') --version 2>&1 | Select-Object -First 1)"
+          }
+          $script:summary = @()
+          function Run($n, $dir, [string[]]$cliArgs) {
+            $exe = Join-Path $work "bin-$n\simplex-chat.exe"
+            Push-Location $dir
+            $out = '' | & $exe -d (Join-Path $dir 'db') @cliArgs 2>&1 | Out-String
+            $code = $LASTEXITCODE
+            Pop-Location
+            ">>> [$n] $($cliArgs -join ' ')  => exit $code"
+            $out.TrimEnd()
+            $script:lastExit = $code
+          }
+          function NewDir($name) { $d = Join-Path $work $name; New-Item -ItemType Directory $d | Out-Null; $d }
+          function Create($n, $dir) { Run $n $dir @('--user-display-name', 'alice', '-e', '/u', '-t', '1') }
+          function Files($dir) { (Get-ChildItem $dir -File | ForEach-Object { "$($_.Name) ($($_.Length))" }) -join ', ' }
+          function Note($case, $result, $dir) {
+            $line = "$case | $result | $(Files $dir)"
+            "RESULT $line"
+            $script:summary += $line
+          }
+
+          "===== M: backup before migrations ====="
+          foreach ($pair in @(@('old', 'stable'), @('stable', 'beta'), @('old', 'beta'))) {
+            $from, $to = $pair
+            $dir = NewDir "M-$from-$to"
+            Create $from $dir
+            Run $to $dir @('-y', '-m', '-e', '/u', '-t', '0')
+            Note "M: database of $from opened by $to" "exit $script:lastExit, chat .bak $(Test-Path (Join-Path $dir 'db_chat.db.bak')), agent .bak $(Test-Path (Join-Path $dir 'db_agent.db.bak'))" $dir
+          }
+          $dir = NewDir 'M-stable-beta-nobackup'
+          Create 'stable' $dir
+          Run 'beta' $dir @('-y', '--disable-backup', '-m', '-e', '/u', '-t', '0')
+          Note 'M: database of stable opened by beta with --disable-backup' "exit $script:lastExit" $dir
+
+          "===== E: archive export ====="
+          foreach ($n in @('stable', 'beta')) {
+            $dir = NewDir "E-$n"
+            Create $n $dir
+            Run $n $dir @('-m', '-e', '/db export', '-t', '0')
+            $zip = Get-ChildItem $dir -Filter *.zip | Select-Object -First 1
+            Note "E: export by $n" "exit $script:lastExit, archive $([bool]$zip)" $dir
+            if ($n -eq 'stable' -and $zip) { $script:archive = $zip.FullName }
+          }
+
+          "===== P: database passphrase ====="
+          foreach ($n in @('stable', 'beta')) {
+            $dir = NewDir "P-$n"
+            Create $n $dir
+            Run $n $dir @('-m', '-e', '/db encrypt testkey123', '-t', '0')
+            $enc = $script:lastExit
+            Run $n $dir @('-m', '-k', 'testkey123', '-e', '/u', '-t', '0')
+            Note "P: set passphrase by $n" "encrypt exit $enc, open with key exit $script:lastExit, chat .bak $(Test-Path (Join-Path $dir 'db_chat.db.bak'))" $dir
+            Run $n $dir @('-m', '-k', 'testkey123', '-e', '/db key testkey123 otherkey456', '-t', '0')
+            $chg = $script:lastExit
+            Run $n $dir @('-m', '-k', 'otherkey456', '-e', '/u', '-t', '0')
+            Note "P: change passphrase by $n" "change exit $chg, open with new key exit $script:lastExit" $dir
+          }
+
+          "===== I: archive import (stores closed before the copy) ====="
+          foreach ($n in @('stable', 'beta')) {
+            $dir = NewDir "I-$n"
+            Create $n $dir
+            $json = '{"archivePath":"' + ($script:archive -replace '\\', '/') + '"}'
+            Run $n $dir @('-m', '-e', "/_db import $json", '-t', '0')
+            Note "I: import by $n" "exit $script:lastExit, chat .bak $(Test-Path (Join-Path $dir 'db_chat.db.bak'))" $dir
+          }
+
+          "===== SUMMARY ====="
+          $script:summary
