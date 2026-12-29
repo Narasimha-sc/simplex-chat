@@ -39,3 +39,12 @@ jobs:
           "CopyFileW (directory copyFileWithMetadata on Windows): $ok, error $err"
           if ($ok) { "copy size: $((Get-Item (Join-Path $dir 'chat.db.bak')).Length)" }
           [K]::CloseHandle($holder) | Out-Null
+          $db2 = Join-Path $dir 'chat2.db'; [IO.File]::WriteAllBytes($db2, [byte[]](1..200))
+          (Get-Item $db2).LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddDays(-10)
+          $fs = [IO.FileStream]::new($db2, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::ReadWrite)
+          $ok = [K]::CopyFileW($db2, (Join-Path $dir 'chat2.before-write.bak'), $false)
+          "CopyFileW before a write through the open handle: $ok, copy time $((Get-Item (Join-Path $dir 'chat2.before-write.bak')).LastWriteTimeUtc.ToString('u'))"
+          $fs.Seek(0, [IO.SeekOrigin]::End) | Out-Null; $fs.WriteByte(7); $fs.Flush()
+          $ok = [K]::CopyFileW($db2, (Join-Path $dir 'chat2.after-write.bak'), $false)
+          "CopyFileW after a write through the still open handle: $ok, copy time $((Get-Item (Join-Path $dir 'chat2.after-write.bak')).LastWriteTimeUtc.ToString('u')), now $((Get-Date).ToUniversalTime().ToString('u'))"
+          $fs.Dispose()

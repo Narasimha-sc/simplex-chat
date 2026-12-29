@@ -58,6 +58,17 @@ jobs:
           Run 'beta' $dir @('-y', '--disable-backup', '-m', '-e', '/u', '-t', '0')
           Note 'M: database of stable opened by beta with --disable-backup' "exit $script:lastExit" $dir
 
+          "===== T: is the database written before the backup ====="
+          foreach ($n in @('stable', 'beta')) {
+            $dir = NewDir "T-$n"
+            Create 'stable' $dir
+            $old = (Get-Date).ToUniversalTime().AddDays(-10)
+            foreach ($f in 'db_chat.db', 'db_agent.db') { (Get-Item (Join-Path $dir $f)).LastWriteTimeUtc = $old }
+            Run $n $dir @('-y', '-m', '-e', '/u', '-t', '0')
+            $times = (Get-ChildItem $dir -File | ForEach-Object { "$($_.Name) $($_.LastWriteTimeUtc.ToString('u'))" }) -join ', '
+            Note "T: times set 10 days back ($($old.ToString('u'))), then opened by $n" "exit $script:lastExit, $times" $dir
+          }
+
           "===== E: archive export ====="
           foreach ($n in @('stable', 'beta')) {
             $dir = NewDir "E-$n"
