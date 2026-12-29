@@ -1,0 +1,69 @@
+name: win-ghc-copy-probe
+on:
+  push:
+    branches: [nd/win-copyfile-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $dir = Join-Path $env:RUNNER_TEMP ghcprobe
+          New-Item -ItemType Directory $dir | Out-Null
+          Set-Location $dir
+          Set-Content -Path probe.hs -Encoding utf8 -Value @'
+          import Control.Exception
+          import qualified Data.ByteString.Lazy as LB
+          import System.Directory
+          import System.Environment
+          import System.IO
+
+          main :: IO ()
+          main = do
+            [src] <- getArgs
+            ts <- getModificationTime src
+            putStrLn $ "source mtime " <> show ts
+            let attempt name act = do
+                  let dst = src <> "." <> name
+                  r <- try (act dst) :: IO (Either SomeException ())
+                  case r of
+                    Left e -> putStrLn $ name <> ": FAILED " <> concat (take 1 (filter (not . null) (lines (show e))))
+                    Right () -> do
+                      t <- getModificationTime dst
+                      sz <- getFileSize dst
+                      putStrLn $ name <> ": ok, size " <> show sz <> ", mtime " <> show t
+            attempt "copyFile" $ copyFile src
+            attempt "copyFileWithMetadata" $ copyFileWithMetadata src
+            attempt "lazyReadWrite" $ \dst -> LB.readFile src >>= LB.writeFile dst
+            attempt "baseHandle" $ \dst -> withBinaryFile src ReadMode $ \h -> LB.hGetContents h >>= LB.writeFile dst
+          '@
+          ghcup install ghc 9.14.2 --set
+          ghc --version
+          ghc-pkg list directory file-io Win32 bytestring
+          ghc -O0 probe.hs
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class K {
+            [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+            public static extern IntPtr CreateFileW(string name, uint access, uint share, IntPtr sa, uint disp, uint flags, IntPtr tmpl);
+            [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
+          }
+          '@
+          $db = Join-Path $dir 'chat.db'
+          [IO.File]::WriteAllBytes($db, [byte[]](1..200))
+          (Get-Item $db).LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddDays(-10)
+          "now (UTC): $((Get-Date).ToUniversalTime().ToString('u'))"
+          "===== without a holder ====="
+          & .\probe.exe $db
+          Get-ChildItem $dir -Filter 'chat.db.*' | Remove-Item
+          "===== while a handle with SQLite's access and share modes is open ====="
+          $holder = [K]::CreateFileW($db, [uint32]3221225472, 3, [IntPtr]::Zero, 3, 0x80, [IntPtr]::Zero)
+          "holder handle valid: $($holder -ne [IntPtr]-1)"
+          & .\probe.exe $db
+          [K]::CloseHandle($holder) | Out-Null
