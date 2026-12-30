@@ -45,7 +45,7 @@ private val IMAGE_SUFFIXES = listOf(".jpg", ".png", ".ico", ".webp", ".gif")
 // Authenticator.setDefault is process-global. The mutex serializes preview fetches
 // so concurrent calls cannot clobber each other's authenticator, and so the
 // snapshot/restore in getLinkPreview is race-free.
-val previewMutex = Mutex()
+private val previewMutex = Mutex()
 
 suspend fun getLinkPreview(url: String): LinkPreview? {
   return withContext(Dispatchers.IO) {

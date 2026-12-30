@@ -393,9 +393,10 @@ fun ChatItemView(
 
             @Composable
             fun FullScreenItemAction() {
-              if (LocalItemContext.current.longText?.value == true) {
+              val ctx = LocalItemContext.current
+              if (ctx.longText?.value == true) {
                 ItemAction(stringResource(MR.strings.full_screen_view), painterResource(MR.images.ic_article), onClick = {
-                  showFullMessage(chatsCtx, chat, cItem)
+                  showFullMessage(chatsCtx, chat, cItem, ctx.editCommandMsg)
                   showMenu.value = false
                 })
               }
@@ -464,22 +465,6 @@ fun ChatItemView(
                         copyItemToClipboard(cItem, clipboard)
                         showMenu.value = false
                       })
-                    }
-                    val translation = LocalItemContext.current.translation
-                    val mc = cItem.content.msgContent
-                    if (translation != null && mc != null && cItem.meta.itemDeleted == null && !live && !cItem.meta.isLive) {
-                      val translated = translation.state.value
-                      if (shownTranslation(translated, cItem) != null) {
-                        ItemAction(stringResource(MR.strings.show_original), painterResource(MR.images.ic_translate), onClick = {
-                          translation.showOriginal()
-                          showMenu.value = false
-                        })
-                      } else if (translated !== ItemTranslation.InProgress && translatableText(mc.text, cItem.formattedText, cItem.markdownBlocks).translatable) {
-                        ItemAction(stringResource(MR.strings.translate_verb), painterResource(MR.images.ic_translate), onClick = {
-                          translation.translate(null)
-                          showMenu.value = false
-                        })
-                      }
                     }
                     FullScreenItemAction()
                     if (cItem.file != null && (getLoadedFilePath(cItem.file) != null || (chatModel.connectedToRemote() && cachedRemoteReqs[cItem.file.fileSource] != false && cItem.file.loaded))) {
@@ -1541,12 +1526,13 @@ fun BubblePreview(content: @Composable () -> Unit) {
 @Composable
 fun PreviewChatItemView(
   chatItem: ChatItem = ChatItem.getSampleData(1, CIDirection.DirectSnd(), previewDate, "hello"),
-  showTimestamp: Boolean = true
+  showTimestamp: Boolean = true,
+  chat: Chat = Chat.sampleData
 ) = BubblePreview {
   ChatItemView(
     chatsCtx = ChatModel.ChatsContext(secondaryContextFilter = null),
     rhId = null,
-    Chat.sampleData,
+    chat,
     chatItem,
     useLinkPreviews = true,
     linkMode = SimplexLinkMode.DESCRIPTION,
