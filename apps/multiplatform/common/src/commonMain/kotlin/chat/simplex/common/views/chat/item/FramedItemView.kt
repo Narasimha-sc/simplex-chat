@@ -513,11 +513,13 @@ fun CIMarkdownText(
   stripLink: String? = null
 ) {
   val chatInfo = chat.chatInfo
-  val text = itemText(ci)
   val ctx = LocalItemContext.current
+  val translated = shownTranslation(ctx.translation?.state?.value, ci)
+  val text = translated?.text ?: itemText(ci)
+  val formattedText = translated?.formattedText ?: ci.formattedText
   val commands = chatInfo.commandsTappable
   val bases = remember(ci, linkMode, commands) { itemDisplay(ci, linkMode, commands)?.bases ?: listOf(0) }
-  val selection = setupItemSelection(LocalSelectionManager.current, ctx.selectionIndex, ci.meta.isLive == true, bases)
+  val selection = setupItemSelection(LocalSelectionManager.current, if (translated == null) ctx.selectionIndex else -1, ci.meta.isLive == true, bases)
   val layout = LocalChatLayout.current
   val style = MaterialTheme.typography.body1.copy(color = messageTextColor(), lineHeight = 22.sp).merge(chatTextStyle(MaterialTheme.typography.body1.fontSize))
 
@@ -530,7 +532,7 @@ fun CIMarkdownText(
   ) {
     val message = @Composable {
       MarkdownText(
-        text, if (text.isEmpty()) emptyList() else ci.formattedText, if (text.isEmpty()) null else ci.markdownBlocks, toggleSecrets = true,
+        text, if (text.isEmpty()) emptyList() else formattedText, if (text.isEmpty()) null else ci.markdownBlocks, toggleSecrets = true,
         sendCommandMsg = if (commands) { { msg -> sendCommandMsg(chatsCtx, chat, msg) } } else null,
         editCommandMsg = ctx.editCommandMsg,
         meta = ci.meta, chatTTL = chatTTL, encrypted = ci.encryptedFile, signedFileVerified = ci.file?.loaded, linkMode = linkMode,
@@ -547,17 +549,30 @@ fun CIMarkdownText(
         cardColor = if (ci.chatDir.sent) MaterialTheme.appColors.sentQuote else MaterialTheme.appColors.receivedQuote
       )
     }
-    if (ctx.longText != null) {
-      ReadMoreFold(foldLimits(ci.meta), style.lineHeight, ctx.readMore, ctx.longText, readMoreLine = {
-        val readMore = stringResource(MR.strings.whats_new_read_more)
-        MarkdownText(
-          readMore, listOf(FormattedText(readMore, Format.Modal(Format.Modal.Message, ""))), toggleSecrets = false,
-          meta = ci.meta, chatTTL = chatTTL, encrypted = ci.encryptedFile, signedFileVerified = ci.file?.loaded, linkMode = linkMode, style = style,
-          onLinkLongClick = onLinkLongClick, showViaProxy = showViaProxy, showTimestamp = showTimestamp, onReadMore = ctx.readMore
-        )
-      }, content = message)
+    val content = @Composable {
+      key(translated) {
+        if (ctx.longText != null) {
+          ReadMoreFold(foldLimits(ci.meta), style.lineHeight, ctx.readMore, ctx.longText, readMoreLine = {
+            val readMore = stringResource(MR.strings.whats_new_read_more)
+            MarkdownText(
+              readMore, listOf(FormattedText(readMore, Format.Modal(Format.Modal.Message, ""))), toggleSecrets = false,
+              meta = ci.meta, chatTTL = chatTTL, encrypted = ci.encryptedFile, signedFileVerified = ci.file?.loaded, linkMode = linkMode, style = style,
+              onLinkLongClick = onLinkLongClick, showViaProxy = showViaProxy, showTimestamp = showTimestamp, onReadMore = ctx.readMore
+            )
+          }, content = message)
+        } else {
+          message()
+        }
+      }
+    }
+    val translation = ctx.translation
+    if (translation != null && translation.state.value != null) {
+      Column {
+        TranslationHeader(translation, translated)
+        content()
+      }
     } else {
-      message()
+      content()
     }
   }
 }

@@ -13,6 +13,8 @@ root_dir="$(dirname "$(dirname "$(readlink "$0")")")"
 multiplatform_dir=$root_dir/apps/multiplatform
 release_app_dir=$root_dir/apps/multiplatform/release/main/app
 
+$root_dir/scripts/desktop/build-translator-linux.sh
+
 cd $multiplatform_dir
 libcrypto_path=$(ldd common/src/commonMain/cpp/desktop/libs/*/libHSdirect-sqlcipher-*.so | grep libcrypto | cut -d'=' -f 2 | cut -d ' ' -f 2)
 trap "rm common/src/commonMain/cpp/desktop/libs/*/`basename $libcrypto_path` 2> /dev/null || true" EXIT
@@ -31,6 +33,7 @@ mkdir -p $release_app_dir/AppDir/usr
 
 cd $release_app_dir/AppDir
 cp -r ../*imple*/{bin,lib} usr
+chmod 755 usr/lib/app/resources/simplex-translator
 cp usr/lib/simplex.png .
 
 # For https://github.com/TheAssassin/AppImageLauncher to be able to show the icon

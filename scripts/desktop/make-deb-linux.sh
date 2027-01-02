@@ -3,6 +3,7 @@
 ARCH="$(uname -m)"
 
 [ -n "${SKIP_LIB:-}" ] || scripts/desktop/build-lib-linux.sh
+scripts/desktop/build-translator-linux.sh || exit 1
 cd apps/multiplatform
 if [ -n "${ASSETS_DIR:-}" ]; then
   set -- -Psimplex.assets.dir="$ASSETS_DIR"
@@ -45,6 +46,7 @@ dpkg-deb -R ./release/main/deb/simplex*.deb ./extracted
 # Source the distribution variables (VERSION_CODENAME)
 . /etc/os-release
 
+chmod 755 ./extracted/opt/*imple*/lib/app/resources/simplex-translator
 rm -f ./extracted/opt/*imple*/lib/app/*skiko-awt-runtime-linux*
 sed -i -e '/skiko-awt-runtime-linux/d' ./extracted/opt/*imple*/lib/app/simplex.cfg
 sed -i "/Version/ s/\$/~$VERSION_CODENAME/" ./extracted/DEBIAN/control

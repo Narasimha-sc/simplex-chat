@@ -1827,6 +1827,7 @@ fun BoxScope.ChatItemsList(
   val searchValueIsEmpty = remember { derivedStateOf { searchValue.value.isEmpty() } }
   val searchValueIsNotBlank = remember { derivedStateOf { searchValue.value.isNotBlank() || contentFilter.value != null } }
   val revealedItems = rememberSaveable(stateSaver = serializableSaver()) { mutableStateOf(setOf<Long>()) }
+  val translations = remember { mutableStateOf(mapOf<Long, ItemTranslation>()) }
   val extendedItems = rememberSaveable(chatInfo.id, stateSaver = serializableSaver()) { mutableStateOf(setOf<Long>()) }
   val replaceDraftWithCommand: (String) -> Unit = remember(composeState, useLinkPreviews, composeViewFocusRequester) {
     { cmd ->
@@ -1937,7 +1938,7 @@ fun BoxScope.ChatItemsList(
   }
   KeepChatPosition(listState, mergedItems, topPaddingToContentPx, LocalSelectionManager.current)
   val finishedInitialComposition = remember { mutableStateOf(false) }
-  NotifyChatListOnFinishingComposition(finishedInitialComposition, chatInfo, revealedItems, listState, onComposed)
+  NotifyChatListOnFinishingComposition(finishedInitialComposition, chatInfo, revealedItems, translations, listState, onComposed)
 
   DisposableEffectOnGone(
     whenGone = {
@@ -2429,7 +2430,7 @@ fun BoxScope.ChatItemsList(
   }
 
   val manager = LocalSelectionManager.current
-  val modifier = if (appPlatform.isDesktop && manager != null) SelectionHandler(manager, listState, mergedItems, revealedItems, linkMode, chatInfo.commandsTappable) else Modifier
+  val modifier = if (appPlatform.isDesktop && manager != null) SelectionHandler(manager, listState, mergedItems, revealedItems, translations, linkMode, chatInfo.commandsTappable) else Modifier
 
   LazyColumnWithScrollBar(
     modifier.align(Alignment.BottomCenter),
@@ -2496,6 +2497,14 @@ fun BoxScope.ChatItemsList(
           prevItemSeparationLargeGap = false
         }
         val text = itemText(item)
+        val currentItem = rememberUpdatedState(item)
+        val translation = if (translationEngine == null) null else remember(item.id) {
+          ItemTranslationHandle(
+            derivedStateOf { translations.value[item.id] },
+            translate = { source -> scope.launch { translateChatItem(translations, currentItem.value, source) } },
+            showOriginal = { translations.value -= item.id }
+          )
+        }
         val itemContext = if (remember(text, item.meta.silent) { foldCandidate(text, foldLimits(item.meta)) }) {
           val readMore: () -> Unit = remember(item.id) {
             {
@@ -2504,9 +2513,9 @@ fun BoxScope.ChatItemsList(
               if (top != null) scope.launch { listState.value.placeTopOfRow(item.id, top) }
             }
           }
-          ItemContext(selectionIndex = index, readMore = if (item.id in extendedItems.value) null else readMore, longText = remember(item.id) { mutableStateOf(false) }, editCommandMsg = editCommandMsg)
+          ItemContext(selectionIndex = index, readMore = if (item.id in extendedItems.value) null else readMore, longText = remember(item.id) { mutableStateOf(false) }, editCommandMsg = editCommandMsg, translation = translation)
         } else {
-          ItemContext(selectionIndex = index, editCommandMsg = editCommandMsg)
+          ItemContext(selectionIndex = index, editCommandMsg = editCommandMsg, translation = translation)
         }
         CompositionLocalProvider(LocalItemContext provides itemContext) {
           ChatViewListItem(index == 0, rememberUpdatedState(range), showAvatar, item, itemSeparation, prevItemSeparationLargeGap, terminalGap, isRevealed) {
@@ -2662,11 +2671,13 @@ private fun NotifyChatListOnFinishingComposition(
   finishedInitialComposition: MutableState<Boolean>,
   chatInfo: ChatInfo,
   revealedItems: MutableState<Set<Long>>,
+  translations: MutableState<Map<Long, ItemTranslation>>,
   listState: State<LazyListState>,
   onComposed: suspend (chatId: String) -> Unit
 ) {
   LaunchedEffect(chatInfo.id) {
     revealedItems.value = emptySet()
+    translations.value = emptyMap()
     snapshotFlow { listState.value.layoutInfo.visibleItemsInfo.lastIndex }
       .distinctUntilChanged()
       .collect {

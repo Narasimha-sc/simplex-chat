@@ -50,8 +50,18 @@ data class ItemContext(
     val selectionIndex: Int = -1,
     val readMore: (() -> Unit)? = null,
     val longText: MutableState<Boolean>? = null,
-    val editCommandMsg: ((String) -> Unit)? = null
+    val editCommandMsg: ((String) -> Unit)? = null,
+    val translation: ItemTranslationHandle? = null
 )
+
+class ItemTranslationHandle(
+    val state: State<ItemTranslation?>,
+    val translate: (TranslationLanguage?) -> Unit,
+    val showOriginal: () -> Unit
+)
+
+fun shownTranslation(translation: ItemTranslation?, ci: ChatItem): ItemTranslation.Shown? =
+    (translation as? ItemTranslation.Shown)?.takeIf { it.sourceText == ci.content.msgContent?.text }
 
 val LocalItemContext = compositionLocalOf { ItemContext() }
 
@@ -215,7 +225,7 @@ class SelectionManager {
         }
     }
 
-    fun getSelectedCopiedText(items: List<MergedItem>, revealedItems: Set<Long>, linkMode: SimplexLinkMode, commands: Boolean): String {
+    fun getSelectedCopiedText(items: List<MergedItem>, revealedItems: Set<Long>, translations: Map<Long, ItemTranslation>, linkMode: SimplexLinkMode, commands: Boolean): String {
         val r = range ?: return ""
         val lo = minOf(r.startIndex, r.endIndex)
         val hi = maxOf(r.startIndex, r.endIndex)
@@ -225,6 +235,7 @@ class SelectionManager {
             // have no msgContent and are never highlighted as selected, so they must never be copied.
             if (ci.content.msgContent == null) return@mapNotNull null
             if (ci.meta.itemDeleted != null && (!revealedItems.contains(ci.id) || ci.isDeletedContent)) return@mapNotNull null
+            if (shownTranslation(translations[ci.id], ci) != null) return@mapNotNull null
             val sel = selectedRange(range, idx) ?: return@mapNotNull null
             selectedItemCopiedText(ci, sel, linkMode, commands)
         }.reversed().joinToString("\n")
@@ -320,6 +331,7 @@ fun BoxScope.SelectionHandler(
     listState: State<LazyListState>,
     mergedItems: State<MergedItems>,
     revealedItems: State<Set<Long>>,
+    translations: State<Map<Long, ItemTranslation>>,
     linkMode: SimplexLinkMode,
     commands: Boolean
 ): Modifier {
@@ -342,7 +354,7 @@ fun BoxScope.SelectionHandler(
 
     LaunchedEffect(manager, linkMode, commands) {
         snapshotFlow {
-            if (manager.selectionState == SelectionState.Selected) manager.getSelectedCopiedText(mergedItems.value.items, revealedItems.value, linkMode, commands) else ""
+            if (manager.selectionState == SelectionState.Selected) manager.getSelectedCopiedText(mergedItems.value.items, revealedItems.value, translations.value, linkMode, commands) else ""
         }
             .filter { it.isNotEmpty() }
             .collect { copyToPrimarySelection(it) }
@@ -351,7 +363,7 @@ fun BoxScope.SelectionHandler(
     manager.listState = listState
     manager.mergedItemsState = mergedItems
     manager.onCopySelection = {
-        clipboard.setText(AnnotatedString(manager.getSelectedCopiedText(mergedItems.value.items, revealedItems.value, linkMode, commands)))
+        clipboard.setText(AnnotatedString(manager.getSelectedCopiedText(mergedItems.value.items, revealedItems.value, translations.value, linkMode, commands)))
         showToast(generalGetString(MR.strings.copied))
     }
 

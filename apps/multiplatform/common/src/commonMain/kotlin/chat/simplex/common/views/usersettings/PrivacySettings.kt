@@ -154,6 +154,11 @@ fun MorePrivacyView(chatModel: ChatModel) {
         stringResource(MR.strings.verify_simplex_names),
         chatModel.controller.appPrefs.privacyVerifySimplexNames
       )
+      if (translationEngine != null) {
+        SettingsActionItem(painterResource(MR.images.ic_translate), stringResource(MR.strings.language_packs), click = {
+          ModalManager.start.showModalCloseable { chat.simplex.common.views.chat.item.LanguagePacksView() }
+        })
+      }
       // hidden until message signing is user-facing (recipient-only stage)
 //      SettingsPreferenceItem(
 //        painterResource(MR.images.ic_verified),

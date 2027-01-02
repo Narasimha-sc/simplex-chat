@@ -72,6 +72,7 @@ kotlin {
         implementation("com.godaddy.android.colorpicker:compose-color-picker-jvm:0.7.0")
         // Link Previews
         implementation("org.jsoup:jsoup:1.17.2")
+        implementation("com.squareup.okhttp3:okhttp:4.12.0")
         // Resources
         api("dev.icerock.moko:resources:0.27.1")
         api("dev.icerock.moko:resources-compose:0.27.1")
@@ -143,7 +144,6 @@ kotlin {
         implementation("uk.co.caprica:vlcj:4.8.3")
         implementation("net.java.dev.jna:jna:5.14.0")
         implementation(project(":external:nanohttpd"))
-        implementation("com.squareup.okhttp3:okhttp:4.12.0")
       }
     }
     val desktopTest by getting {

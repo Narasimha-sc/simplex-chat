@@ -599,6 +599,7 @@ fun deleteChatDatabaseFilesAndState() {
   tmpDir.mkdir()
   wallpapersDir.deleteRecursively()
   wallpapersDir.mkdirs()
+  TranslationPackStore.wipe()
   DatabaseUtils.ksDatabasePassword.remove()
   appPrefs.newDatabaseInitialized.set(false)
   chatModel.desktopOnboardingRandomPassword.value = false
@@ -763,6 +764,7 @@ suspend fun importArchive(
   if (archivePath != null) {
     try {
       m.controller.apiDeleteStorage()
+      TranslationPackStore.wipe()
       wallpapersDir.mkdirs()
       try {
         val config = ArchiveConfig(archivePath, parentTempDirectory = databaseExportDir.toString())
